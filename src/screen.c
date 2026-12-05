@@ -6,7 +6,7 @@ GRECT work;
 static GRECT status_r;
 static char message[120];
 
-static int intersect(const GRECT *a, GRECT *b)
+int intersect(const GRECT *a, GRECT *b)
 {
     short x1 = a->g_x > b->g_x ? a->g_x : b->g_x;
     short y1 = a->g_y > b->g_y ? a->g_y : b->g_y;

@@ -77,13 +77,13 @@ int bank_hit(short x, short y)
     return -1;
 }
 
-/* Shows the button pressed while its command runs (also for its F-key). */
-void bank_flash(int i)
+/* Draws button i up or pressed, through the window's rectangle list. */
+static void bank_show(int i, int pressed)
 {
     GRECT r, c;
     short p[4];
-    if (i < 0 || i >= cfg.nbuttons) return;
     button_rect(i, &r);
+    if (!pressed) { redraw_rect(win, &r); return; }
     wind_update(BEG_UPDATE);
     v_hide_c(vh);
     wind_get(win, WF_FIRSTXYWH, &c.g_x, &c.g_y, &c.g_w, &c.g_h);
@@ -96,6 +96,34 @@ void bank_flash(int i)
     vs_clip(vh, 0, p);
     v_show_c(vh, 1);
     wind_update(END_UPDATE);
+}
+
+/* Shows the button pressed while its command runs (for its F-key). */
+void bank_flash(int i)
+{
+    if (i < 0 || i >= cfg.nbuttons) return;
+    bank_show(i, 1);
     evnt_timer(80);
-    redraw_rect(win, &r);
+    bank_show(i, 0);
+}
+
+/* A mouse button went down on button i: like a GEM button, it looks pressed
+   while the pointer is over it and only counts if released there. */
+int bank_track(int i)
+{
+    short mx, my, mb, ks;
+    int inside = 1, now;
+    if (i < 0 || i >= cfg.nbuttons) return 0;
+    bank_show(i, 1);
+    wind_update(BEG_MCTRL);
+    for (;;) {
+        graf_mkstate(&mx, &my, &mb, &ks);
+        now = bank_hit(mx, my) == i;
+        if (now != inside) { inside = now; bank_show(i, inside); }
+        if (!(mb & 3)) break;
+        evnt_timer(20);
+    }
+    wind_update(END_MCTRL);
+    if (inside) { evnt_timer(40); bank_show(i, 0); }
+    return inside;
 }

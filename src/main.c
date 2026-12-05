@@ -246,8 +246,7 @@ static void handle_click(short mx, short my, int button, int clicks)
     if (b >= 0) {
         Command *c = &cfg.buttons[b];
         const char *text_ = button == 2 && c->right ? c->right : c->command;
-        bank_flash(b);
-        if (text_) run_command(text_, c->run);
+        if (bank_track(b) && text_) run_command(text_, c->run);   /* on release, over the button */
     }
 }
 
@@ -317,7 +316,7 @@ static void menu_command(int obj)
     } else run_command(c, RUN_NORMAL);
 }
 
-static void handle_message(short *msg)
+void handle_message(short *msg)
 {
     GRECT r;
     if (msg[0] == MN_SELECTED) {

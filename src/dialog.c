@@ -190,20 +190,86 @@ int choose(const char *text_, const char **buttons, int n, int def)
     return run_tree(0) - first + 1;
 }
 
-/* ---- progress: drawn once, then updated in place; Esc or Cancel stops ---- */
+/* ---- progress: a small window of its own, so other programs can move their
+   windows over it (and over Files) during a long copy and everything is
+   redrawn properly. Esc or Cancel stops. Falls back to a plain box when the
+   AES has no window left. ---- */
 
-static short px, py, pw, ph;
+static short px, py, pw, ph, pwin = -1;
 static int p_line, p_bar, p_fill, p_cancel, p_active;
 static char p_text[64];
 static long p_last = -1;
 
+/* Draws object `obj` of the progress box, clipped to `area` and the window's
+   visible rectangles. */
+static void pdraw(int obj, int depth, const GRECT *area)
+{
+    GRECT r, a = *area;
+    wind_update(BEG_UPDATE);
+    if (pwin < 0) {
+        objc_draw(prog_tree, obj, depth, a.g_x, a.g_y, a.g_w, a.g_h);
+        wind_update(END_UPDATE);
+        return;
+    }
+    v_hide_c(vh);
+    wind_get(pwin, WF_FIRSTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
+    while (r.g_w && r.g_h) {
+        if (intersect(&a, &r)) objc_draw(prog_tree, obj, depth, r.g_x, r.g_y, r.g_w, r.g_h);
+        r = (GRECT){ 0, 0, 0, 0 };
+        wind_get(pwin, WF_NEXTXYWH, &r.g_x, &r.g_y, &r.g_w, &r.g_h);
+    }
+    v_show_c(vh, 1);
+    wind_update(END_UPDATE);
+}
+
+static void pdraw_all(int obj, int depth)
+{
+    GRECT all;
+    all.g_x = px; all.g_y = py; all.g_w = pw; all.g_h = ph;
+    pdraw(obj, depth, &all);
+}
+
+/* Messages that arrive while Files is busy: redraw and move windows, ignore the
+   rest (menus, closing, AV requests) until the operation is over. */
+static void progress_message(short *msg)
+{
+    GRECT r;
+    short wx, wy, ww, wh;
+    if (msg[0] == AP_TERM) { quit_requested = 1; return; }
+    if (pwin >= 0 && msg[3] == pwin) {
+        switch (msg[0]) {
+        case WM_REDRAW:
+            r.g_x = msg[4]; r.g_y = msg[5]; r.g_w = msg[6]; r.g_h = msg[7];
+            pdraw(0, 8, &r);
+            break;
+        case WM_TOPPED:
+            wind_set(pwin, WF_TOP, 0, 0, 0, 0);
+            break;
+        case WM_MOVED:
+            wind_set(pwin, WF_CURRXYWH, msg[4], msg[5], msg[6], msg[7]);
+            wind_get(pwin, WF_WORKXYWH, &wx, &wy, &ww, &wh);
+            px = prog_tree[0].ob_x = wx; py = prog_tree[0].ob_y = wy;
+            break;
+        }
+        return;
+    }
+    switch (msg[0]) {
+    case WM_REDRAW: case WM_MOVED: case WM_SIZED: case WM_FULLED:
+        handle_message(msg);   /* the main window or a viewer */
+        break;
+    case WM_TOPPED:            /* keep the progress window in front */
+        if (pwin >= 0) wind_set(pwin, WF_TOP, 0, 0, 0, 0);
+        break;
+    }
+}
+
 void progress_begin(const char *title)
 {
-    short w = 50 * cw;
+    short w = 50 * cw, wx, wy, ww, wh;
 #ifdef FILES_TEST
     nf_print(title);
     p_active = 1;
-    return;
+    if (!test_real_ui) return;
 #endif
     begin(prog_tree, w, ch * 7);
     add(0, G_STRING, 0, (long)title, 2 * cw, ch / 2, strlen(title) * cw, ch);
@@ -213,11 +279,23 @@ void progress_begin(const char *title)
     p_fill = add(p_bar, G_BOX, 0, 0x00011171L, 0, 0, 0, ch);
     p_cancel = add(0, G_BUTTON, OF_SELECTABLE | OF_EXIT, (long)"Cancel", w - 11 * cw, ch * 5 + ch / 4, 9 * cw, ch + 2);
     tree[nobj - 1].ob_flags |= OF_LASTOB;
+    tree[0].ob_state = 0;              /* the window border replaces the outline */
     form_center(tree, &px, &py, &pw, &ph);
-    form_dial(FMD_START, 0, 0, 0, 0, px, py, pw, ph);
-    wind_update(BEG_UPDATE);
-    objc_draw(tree, 0, 8, px, py, pw, ph);
-    wind_update(END_UPDATE);
+    pw = tree[0].ob_width; ph = tree[0].ob_height;
+    px = tree[0].ob_x; py = tree[0].ob_y;
+    wind_calc(WC_BORDER, NAME | MOVER, px, py, pw, ph, &wx, &wy, &ww, &wh);
+    if (wy < desk_y) { py += desk_y - wy; wy = desk_y; }
+    pwin = wind_create(NAME | MOVER, wx, wy, ww, wh);
+    if (pwin >= 0) {
+        wind_set_str(pwin, WF_NAME, " Files ");
+        prog_tree[0].ob_x = px; prog_tree[0].ob_y = py;
+        wind_open(pwin, wx, wy, ww, wh);   /* the AES sends the first WM_REDRAW */
+    } else {
+        tree[0].ob_state = OS_OUTLINED;
+        form_center(tree, &px, &py, &pw, &ph);
+        form_dial(FMD_START, 0, 0, 0, 0, px, py, pw, ph);
+        pdraw_all(0, 8);
+    }
     p_active = 1;
     p_last = -1;
     p_dirty = 0;
@@ -228,29 +306,33 @@ int progress_update(const char *line, long done, long total)
 {
     short mx, my, b, k, key, clicks, msg[8], ev;
     long fillw;
+    int n;
     if (!p_active) return 1;
 #ifdef FILES_TEST
-    (void)line; (void)done; (void)total;
-    return 1;
+    if (!test_real_ui) return 1;
 #endif
-    wind_update(BEG_UPDATE);
-    if (p_dirty || (line && strcmp(line, p_text))) {  /* new text, or another dialog was on top */
-        if (line) scpy(p_text, line, 47);
-        objc_draw(prog_tree, 0, 8, px, py, pw, ph);
-        p_last = -1;
-        p_dirty = 0;
+    if (line && strcmp(line, p_text)) {
+        scpy(p_text, line, 47);
+        pdraw(0, 8, &(GRECT){ px + prog_tree[p_line].ob_x, py + prog_tree[p_line].ob_y,   /* box behind it too */
+                              prog_tree[p_line].ob_width, prog_tree[p_line].ob_height });
     }
+    if (p_dirty && pwin < 0) { pdraw_all(0, 8); p_last = -1; }   /* a dialog was on top */
+    p_dirty = 0;
     fillw = total > 0 ? (long)prog_tree[p_bar].ob_width * (done > total ? total : done) / total : 0;
     if (fillw != p_last) {
         prog_tree[p_fill].ob_width = fillw;
-        objc_draw(prog_tree, p_bar, 2, px, py, pw, ph);
+        pdraw_all(p_bar, 2);
         p_last = fillw;
     }
-    wind_update(END_UPDATE);
-    ev = evnt_multi(MU_KEYBD | MU_BUTTON | MU_TIMER, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    msg, 0, &mx, &my, &b, &k, &key, &clicks);
-    if ((ev & MU_KEYBD) && (key & 0xff) == 27) return 0;
-    if ((ev & MU_BUTTON) && objc_find(prog_tree, 0, 8, mx, my) == p_cancel) return 0;
+    for (n = 0; n < 32; n++) {        /* take everything that is waiting */
+        ev = evnt_multi(MU_MESAG | MU_KEYBD | MU_BUTTON | MU_TIMER, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                        msg, 0, &mx, &my, &b, &k, &key, &clicks);
+        if (ev & MU_MESAG) progress_message(msg);
+        if ((ev & MU_KEYBD) && (key & 0xff) == 27) return 0;
+        if ((ev & MU_BUTTON) && objc_find(prog_tree, 0, 8, mx, my) == p_cancel) return 0;
+        if (quit_requested) return 0;
+        if (!(ev & (MU_MESAG | MU_KEYBD | MU_BUTTON))) break;
+    }
     return 1;
 }
 
@@ -259,9 +341,13 @@ void progress_end(void)
     if (!p_active) return;
     p_active = 0;
 #ifdef FILES_TEST
-    return;
+    if (!test_real_ui) return;
 #endif
-    form_dial(FMD_FINISH, 0, 0, 0, 0, px, py, pw, ph);
+    if (pwin >= 0) {
+        wind_close(pwin);
+        wind_delete(pwin);
+        pwin = -1;
+    } else form_dial(FMD_FINISH, 0, 0, 0, 0, px, py, pw, ph);
 }
 
 /* ---- the Find dialog ---- */

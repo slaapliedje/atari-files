@@ -1,0 +1,20 @@
+# The second Files: once the first is busy, slide this window across it
+echo two: started
+winsize 360 200 260 150
+wait 120
+winsize 330 180 260 150
+wait 4
+winsize 290 160 260 150
+wait 4
+winsize 250 140 260 150
+wait 4
+winsize 210 120 260 150
+wait 4
+winsize 170 100 260 150
+wait 4
+winsize 130 80 260 150
+wait 4
+winsize 90 60 260 150
+wait 4
+winsize 50 50 260 150
+wait 300000

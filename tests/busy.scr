@@ -1,0 +1,10 @@
+# A long copy while another program (the second Files) moves its window across
+# this one: everything must be redrawn, and the progress box must stay in its window.
+wait 40
+winsize 0 19 500 300
+ui real
+busy 400
+shot busy-end
+wait 30
+shot busy-after
+quit

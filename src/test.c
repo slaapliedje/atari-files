@@ -151,6 +151,29 @@ int test_step(void)
         drop_files(x + w / 2, y + hh / 2, 0);
         test_force_dd = 0;
     }
+    else if (!strcmp(line, "busy")) {         /* a long fake copy, screenshots every 100 steps */
+        short h, d, x, y, w, hh;
+        int i, n = atoi(arg) > 0 ? atoi(arg) : 120;
+        char t[80], num[12];
+        wind_get(0, WF_TOP, &h, &d, &d, &d);
+        wind_get(h, WF_CURRXYWH, &x, &y, &w, &hh);
+        progress_begin("Copying...");
+        for (i = 0; i < n; i++) {
+            if (i % 100 == 99) { scpy(t, "SHOT busy", 80); fmt_long(num, i / 100 + 1); scat(t, num, 80); nf_print(t); evnt_timer(2500); }
+            progress_update(i & 8 ? "big_file.bmp" : "another.tga", i, n);
+            evnt_timer(60);
+        }
+        progress_end();
+        wind_get(win, WF_CURRXYWH, &x, &y, &w, &hh);
+        scpy(t, "MAIN WINDOW ", 80); fmt_long(num, x); scat(t, num, 80); scat(t, " ", 80);
+        fmt_long(num, y); scat(t, num, 80); scat(t, " ", 80); fmt_long(num, w); scat(t, num, 80);
+        nf_print(t);
+        wind_get(0, WF_TOP, &h, &d, &d, &d);
+        wind_get(win, WF_FIRSTXYWH, &x, &y, &w, &hh);
+        scpy(t, "TOP ", 80); fmt_long(num, h); scat(t, num, 80); scat(t, " MAIN ", 80); fmt_long(num, win); scat(t, num, 80);
+        scat(t, " FIRST ", 80); fmt_long(num, w); scat(t, num, 80); scat(t, "x", 80); fmt_long(num, hh); scat(t, num, 80);
+        nf_print(t);
+    }
     else if (!strcmp(line, "avopen")) av_open_window(arg);
     else if (!strcmp(line, "winsize")) {      /* winsize X Y W H: uncover part of the desktop */
         void layout(void);

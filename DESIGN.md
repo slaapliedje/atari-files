@@ -52,5 +52,9 @@
    multitasking AES has changed the current folder.
 3. ✅ **v0.3** Thing, NeoDesk, MagxDesk (APPLICAT.DAT) and Jinnee assignments;
    assignments to missing programs are skipped.
+   **v0.3.1** The progress box is a window of its own and Files keeps
+   redrawing its windows during a copy, so other programs' windows can be
+   moved over it under MiNT/MagiC; the buttons act when the mouse button is
+   released over them, as GEM buttons do.
 4. **Next.** Saving the lister paths, popup menus of filetype actions,
    searching inside archives.

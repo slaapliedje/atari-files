@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VERSION "0.3"
+#define VERSION "0.3.1"
 #define MAXPATH 256
 #define MAXNAME 128
 
@@ -85,6 +85,9 @@ void redraw_all(void);
 void redraw_lister(Lister *l);
 void redraw_status(void);
 void redraw_rect(short handle, GRECT *r);
+int  intersect(const GRECT *a, GRECT *b);  /* b becomes the overlap; 0 if none */
+void handle_message(short *msg);
+extern int quit_requested;
 void status_message(const char *text);
 void set_source(int index);
 
@@ -94,6 +97,7 @@ void bank_layout(GRECT *area, int *height);
 void bank_draw(GRECT *clip);
 int  bank_hit(short x, short y);  /* button index or -1 */
 void bank_flash(int index);
+int  bank_track(int index);       /* pressed with the mouse: 1 if released over it */
 
 /* ---- config ------------------------------------------------------------ */
 
