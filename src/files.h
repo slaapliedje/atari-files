@@ -1,0 +1,198 @@
+/* Files for the Atari ST: a Directory Opus style dual-lister file manager. */
+#ifndef FILES_H
+#define FILES_H
+
+#include <gem.h>
+#include <osbind.h>
+#include <mint/mintbind.h>
+#include <mint/ostruct.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define VERSION "0.1"
+#define MAXPATH 256
+#define MAXNAME 128
+
+/* ---- system ------------------------------------------------------------ */
+
+extern short vh;                 /* VDI virtual workstation */
+extern short cw, ch;              /* system font cell */
+extern short scr_w, scr_h;
+extern short desk_x, desk_y, desk_w, desk_h;
+extern int has_mint, has_magic;   /* long names, Dxreaddir, multitasking AES */
+extern int multitask;             /* AES runs other apps alongside us */
+extern char app_dir[MAXPATH];     /* where FILES.PRG lives (and FILES.CFG) */
+
+/* ---- entries and listers ----------------------------------------------- */
+
+enum { MARK_NONE, MARK_NEW, MARK_NEWER, MARK_OLDER, MARK_DIFF, MARK_SAME };
+enum { L_DIR, L_DRIVES, L_FIND };
+
+typedef struct {
+    long name;                 /* offset into the lister's name pool */
+    long size;
+    unsigned short time, date; /* GEMDOS format */
+    unsigned char attr;
+    unsigned char sel;
+    unsigned char mark;
+} Entry;
+
+typedef struct {
+    int mode;
+    char path[MAXPATH];        /* "C:\FOO\" (always ends in \); find: where it started */
+    char title[MAXPATH];       /* find: what was searched for */
+    Entry *e;
+    int n, cap;
+    char *pool;
+    long pool_used, pool_cap;
+    int top, cursor;
+    GRECT path_r, list_r, bar_r; /* path bar, rows, scrollbar */
+} Lister;
+
+extern Lister listers[2];
+extern int src;                /* index of SOURCE lister; DEST is 1 - src */
+#define SRC (&listers[src])
+#define DST (&listers[1 - src])
+
+const char *ename(Lister *l, Entry *e);
+int  lister_load(Lister *l, const char *path);
+void lister_drives(Lister *l);
+void lister_reload(Lister *l);
+void lister_clear(Lister *l);
+int  lister_add(Lister *l, const char *name, long size, unsigned short time, unsigned short date, int attr);
+void lister_sort(Lister *l);
+int  lister_count_sel(Lister *l, long *bytes);
+void lister_select_glob(Lister *l, const char *globs, int select);
+void lister_full_path(Lister *l, Entry *e, char *out);
+int  lister_find(Lister *l, const char *name);
+int  lister_rows(Lister *l);
+void lister_scroll_to(Lister *l, int row);
+void lister_open(Lister *l, int row, int other);
+void lister_parent(Lister *l);
+long dir_read(Lister *l, const char *path);
+void lister_free(Lister *l);
+
+/* ---- screen ------------------------------------------------------------ */
+
+extern short win;              /* main window */
+extern GRECT work;
+void layout(void);
+void redraw_all(void);
+void redraw_lister(Lister *l);
+void redraw_status(void);
+void redraw_rect(short handle, GRECT *r);
+void status_message(const char *text);
+void set_source(int index);
+
+/* ---- button bank ------------------------------------------------------- */
+
+void bank_layout(GRECT *area, int *height);
+void bank_draw(GRECT *clip);
+int  bank_hit(short x, short y);  /* button index or -1 */
+void bank_flash(int index);
+
+/* ---- config ------------------------------------------------------------ */
+
+enum { RUN_NORMAL, RUN_OUTPUT, RUN_WAIT };
+
+typedef struct {
+    char *label, *command, *right, *key;
+    int run;
+    unsigned short keycode, keymods; /* parsed key */
+} Command;
+
+typedef struct {
+    char *name;
+    char **globs;
+    int nglobs;
+    char *open;
+} Filetype;
+
+typedef struct {
+    int confirm_delete, confirm_copy, copy_dates, show_hidden;
+    int columns;
+    char *editor;
+    Command *buttons; int nbuttons;
+    Command *hotkeys; int nhotkeys;
+    Filetype *types; int ntypes;
+} Config;
+
+extern Config cfg;
+extern char cfg_path[MAXPATH];
+int  config_load(void);       /* writes the default if missing; 0 on error (alert shown) */
+Filetype *filetype_for(const char *name);
+int  parse_key(const char *text, unsigned short *code, unsigned short *mods);
+
+/* ---- commands ---------------------------------------------------------- */
+
+void run_command(const char *command, int run);
+int  selected_paths(char ***out);
+void free_paths(char **paths, int n);
+int  key_command(short key, short kstate); /* configured hotkey/button key? */
+void run_builtin_or_program(const char *text, int run, Lister *l, int row);
+
+/* ---- file operations --------------------------------------------------- */
+
+void op_copy(int move, const char *as);
+void op_delete(void);
+void op_rename(void);
+void op_makedir(const char *name);
+void op_info(void);
+int  copy_file(const char *from, const char *to, int keep_date);
+int  copy_tree(const char *from, const char *to, int move);
+int  delete_tree(const char *path);
+
+/* ---- tools ------------------------------------------------------------- */
+
+void find_files(void);
+void locate(void);
+void compare_listers(void);
+void sync_folders(void);
+void viewer_open(const char *path, int hex);
+int  viewer_event(short *msg);     /* handled a message for a viewer window? */
+int  viewer_key(short key, short kstate);
+void viewer_close_all(void);
+int  run_program(const char *prog, const char *tail, int run);
+
+/* ---- dialogs ----------------------------------------------------------- */
+
+int  prompt(const char *title, const char *label, char *buf, int maxlen);
+int  choose(const char *text, const char **buttons, int nbuttons, int def);
+int  alertf(int def, const char *buttons, const char *fmt, ...);
+void progress_begin(const char *title);
+int  progress_update(const char *line, long done, long total); /* 0 = cancelled */
+void progress_end(void);
+
+/* ---- utilities --------------------------------------------------------- */
+
+int  glob_match(const char *pattern, const char *name); /* case-insensitive */
+int  glob_any(const char *patterns, const char *name);   /* "*.TXT;*.DOC" */
+void path_join(char *out, const char *dir, const char *name);
+const char *path_base(const char *path);
+void path_dir(char *out, const char *path); /* "C:\FOO\BAR.TXT" -> "C:\FOO\" */
+void path_fix(char *path);                  /* trailing backslash for dirs */
+int  path_is_dir(const char *path);
+int  path_exists(const char *path);
+char *fmt_long(char *out, long value);      /* 12,345 */
+char *fmt_size(char *out, long value);      /* 12345 or 123K or 12M */
+char *fmt_date(char *out, unsigned short date);
+int  istrcmp(const char *a, const char *b);
+int  istrcmp_prefix(const char *s, const char *prefix); /* 0 if s starts with prefix */
+const char *err_text(long code);
+char *sdup(const char *s);
+void scpy(char *dst, const char *src, int size);
+void scat(char *dst, const char *src, int size);
+int  str_has(const char *hay, long len, const char *needle); /* case-insensitive */
+
+/* ---- test hooks -------------------------------------------------------- */
+
+#ifdef FILES_TEST
+void nf_print(const char *text);
+void test_start(void);
+int  test_step(void);          /* 1 while the script is running */
+int  test_answer(char *buf, int maxlen); /* queued prompt answer */
+int  test_choice(void);        /* queued button choice, or 0 */
+void test_dump(void);
+#endif
+
+#endif

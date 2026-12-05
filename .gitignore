@@ -1,0 +1,4 @@
+build/
+*.o
+tests/out/
+tests/home/

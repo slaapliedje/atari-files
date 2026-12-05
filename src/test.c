@@ -1,0 +1,133 @@
+/* Test build only (make test): runs FILESTST.SCR and reports through Hatari's
+   NatFeats debug output, so the program can be tested without a mouse. */
+#ifdef FILES_TEST
+#include "files.h"
+
+void handle_key(short key, short kstate);
+
+/* NatFeats: two illegal opcodes Hatari traps (only safe with --natfeats yes). */
+__asm__(".text\n.even\nmy_nf_id:\n\t.dc.w 0x7300\n\trts\nmy_nf_call:\n\t.dc.w 0x7301\n\trts\n");
+extern long nf_id(const char *) __asm__("my_nf_id");
+extern long nf_call(long id, const char *) __asm__("my_nf_call");
+
+static long nf_stderr;
+
+void nf_print(const char *text)
+{
+    char line[400];
+    if (!nf_stderr) nf_stderr = nf_id("NF_STDERR");
+    if (!nf_stderr) return;
+    scpy(line, "T: ", sizeof line);
+    scat(line, text, sizeof line);
+    scat(line, "\n", sizeof line);
+    nf_call(nf_stderr, line);
+}
+
+static char *script, *pos;
+static char answers[64][MAXPATH];
+static int nanswers, next_answer, choices[64], nchoices, next_choice, waiting;
+
+void test_start(void)
+{
+    char path[MAXPATH];
+    long fh, len;
+    path_join(path, app_dir, "FILESTST.SCR");
+    fh = Fopen(path, 0);
+    if (fh < 0) { nf_print("no FILESTST.SCR"); return; }
+    len = Fseek(0, fh, 2);
+    Fseek(0, fh, 0);
+    script = malloc(len + 1);
+    len = Fread(fh, len, script);
+    script[len < 0 ? 0 : len] = 0;
+    Fclose(fh);
+    pos = script;
+    nf_print("START");
+}
+
+int test_answer(char *buf, int maxlen)
+{
+    if (next_answer >= nanswers) { nf_print("  (no answer queued: cancelled)"); return 0; }
+    scpy(buf, answers[next_answer++], maxlen + 1);
+    if (!strcmp(buf, "-")) { buf[0] = 0; return 0; }   /* "-" means press Cancel */
+    return 1;
+}
+
+int test_choice(void)
+{
+    return next_choice < nchoices ? choices[next_choice++] : 0;
+}
+
+static void dump_lister(int i)
+{
+    Lister *l = &listers[i];
+    char line[MAXPATH + 40], num[16];
+    int j;
+    static const char *modes[] = { "dir", "drives", "find" };
+    scpy(line, i == src ? "SRC " : "DST ", sizeof line);
+    scat(line, modes[l->mode], sizeof line);
+    scat(line, " ", sizeof line);
+    scat(line, l->mode == L_FIND ? l->title : l->path, sizeof line);
+    fmt_long(num, l->n); scat(line, " n=", sizeof line); scat(line, num, sizeof line);
+    fmt_long(num, l->cursor); scat(line, " cursor=", sizeof line); scat(line, num, sizeof line);
+    nf_print(line);
+    for (j = 0; j < l->n && j < 60; j++) {
+        Entry *e = &l->e[j];
+        line[0] = ' '; line[1] = e->sel ? '*' : ' '; line[2] = " +><!="[e->mark]; line[3] = ' '; line[4] = 0;
+        scat(line, ename(l, e), sizeof line);
+        if (e->attr & FA_DIR) scat(line, "\\", sizeof line);
+        else { fmt_long(num, e->size); scat(line, " ", sizeof line); scat(line, num, sizeof line); }
+        nf_print(line);
+    }
+}
+
+void test_dump(void) { dump_lister(0); dump_lister(1); }
+
+static int hexval(const char *s) { int v = 0; while (*s) { char c = *s++; v = v * 16 + (c <= '9' ? c - '0' : (c | 32) - 'a' + 10); if (*s == ' ') break; } return v; }
+
+/* One script line per timer tick, so the screen updates in between. */
+int test_step(void)
+{
+    char line[MAXPATH + 20], *arg;
+    int n = 0;
+    if (!pos) return 1;
+    if (waiting > 0) { waiting--; return 1; }
+    while (*pos == '\r' || *pos == '\n') pos++;
+    if (!*pos) { nf_print("DONE"); return 0; }
+    while (*pos && *pos != '\n' && *pos != '\r' && n < (int)sizeof line - 1) line[n++] = *pos++;
+    line[n] = 0;
+    if (line[0] == '#') return 1;
+    arg = strchr(line, ' ');
+    if (arg) *arg++ = 0; else arg = line + n;
+    if (!strcmp(line, "echo")) nf_print(arg);
+    else if (!strcmp(line, "cmd")) run_command(arg, RUN_NORMAL);
+    else if (!strcmp(line, "src")) set_source(arg[0] == 'R' || arg[0] == 'r');
+    else if (!strcmp(line, "go")) {
+        char path[MAXPATH];
+        scpy(path, arg, MAXPATH);
+        if (lister_load(SRC, path)) SRC->top = SRC->cursor = 0;
+        redraw_lister(SRC);
+    }
+    else if (!strcmp(line, "sel") || !strcmp(line, "cursor") || !strcmp(line, "open")) {
+        int i = lister_find(SRC, arg);
+        if (i < 0) { char t[MAXPATH]; scpy(t, "NOT FOUND ", MAXPATH); scat(t, arg, MAXPATH); nf_print(t); }
+        else if (line[0] == 's') { SRC->e[i].sel = 1; redraw_lister(SRC); }
+        else if (line[0] == 'c') { SRC->cursor = i; redraw_lister(SRC); }
+        else lister_open(SRC, i, 0);
+    }
+    else if (!strcmp(line, "answer")) { if (nanswers < 64) scpy(answers[nanswers++], arg, MAXPATH); }
+    else if (!strcmp(line, "choice")) { if (nchoices < 64) choices[nchoices++] = atoi(arg); }
+    else if (!strcmp(line, "key")) {
+        char *second = strchr(arg, ' ');
+        int scan = hexval(arg), ascii = second ? hexval(second + 1) : 0, ks = 0;
+        char *third = second ? strchr(second + 1, ' ') : 0;
+        if (third) ks = atoi(third + 1);
+        handle_key((scan << 8) | ascii, ks);
+    }
+    else if (!strcmp(line, "dump")) test_dump();
+    else if (!strcmp(line, "shot")) { char t[80]; scpy(t, "SHOT ", 80); scat(t, arg, 80); nf_print(t); waiting = 25; }
+    else if (!strcmp(line, "wait")) waiting = atoi(arg);
+    else if (!strcmp(line, "quit")) { nf_print("DONE"); return 0; }
+    else { char t[MAXPATH]; scpy(t, "UNKNOWN ", MAXPATH); scat(t, line, MAXPATH); nf_print(t); }
+    return 1;
+}
+#endif

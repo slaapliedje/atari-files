@@ -1,0 +1,7 @@
+echo smoke test
+dump
+shot start
+go C:\DOCS
+shot docs
+dump
+quit

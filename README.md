@@ -1,0 +1,111 @@
+# Files for the Atari
+
+A Directory Opus style file manager for the Atari ST, STE, TT, Falcon and
+compatibles, with a proper **Find**. It's the Atari side of
+[Files](https://github.com/) for the Mac: same SOURCE/DEST listers, button
+bank, placeholder commands, filetypes and TOML config.
+
+- Runs on plain **TOS** (1.04 and later, EmuTOS) in medium or high resolution,
+  and uses long filenames, `Dxreaddir` and parallel launching under
+  **FreeMiNT/XaAES** and **MagiC**.
+- About 115 KB; fine on a 1 MB ST.
+
+## Using it
+
+Copy `FILES.PRG` anywhere and run it. It writes `FILES.CFG` next to itself
+the first time.
+
+| | |
+|---|---|
+| Click | Toggle a file's selection; drag to carry on selecting (as in Opus) |
+| Double-click, Return | Enter a folder, or open a file with its filetype (default: Read) |
+| Right-click a folder | Open it in the other lister |
+| Click a lister | Makes it SOURCE; the other is DEST |
+| Right-click the path bar, Backspace | Parent folder (from a drive's root: the drive list) |
+| Double-click the path bar | Type a path |
+| Tab | Swap SOURCE and DEST |
+| ↑ ↓, Shift for pages, Clr/Home | Move the cursor |
+| Space, Insert | Toggle selection at the cursor |
+| Esc | Clear selection and Compare marks |
+| A letter | Jump to the next name starting with it |
+
+Buttons (left click runs the command, right click the alternative):
+
+| Button | Left | Right | Key |
+|---|---|---|---|
+| Copy / Move | to DEST | Copy As / Move As | F5 / F6 |
+| Delete | asks first, folders too | | F8 |
+| Rename, MakeDir | | | F2, F7 |
+| Read | text viewer (H toggles hex) | Hex | F3 |
+| Info | size of the selection, folders added up, free space | | ^I |
+| Find | see below | Locate | ^F |
+| All, Select | select all / by pattern | none / deselect by pattern | ^A, ^S |
+| Compare | mark new (+), newer (>), different (!) and select them | Sync | F9 |
+| Drives | the drive list | Refresh | F10 |
+
+Copying keeps file dates, asks before replacing (Replace, Replace All, Skip,
+Skip All, Cancel), deselects files as it goes, and Esc or Cancel stops it.
+Moves on the same drive are renames.
+
+## Find
+
+Find searches by any mix of:
+- name patterns: `*.TXT;*.DOC`, `READ*`, `[A-C]*.PRG`
+- text inside files (case-insensitive)
+- size (larger / smaller than so many KB)
+- age (changed in the last N days)
+- folders as well as files
+
+It looks in one or more places (`C:\;D:\GAMES`), or `*` for every hard drive,
+with or without subfolders. Results replace the SOURCE lister and keep their
+full paths, so every command works on them: Copy them to DEST, Delete, Read,
+Run, Info. **Locate** (right-click Find) opens the folder of the result under
+the cursor in DEST. Double-clicking a found folder opens it in DEST, so the
+results stay. Parent returns to where the search started, and Esc stops a
+search, keeping what it found so far.
+
+## Sync
+
+Compare marks one folder level. **Sync** works through subfolders. It plans
+first and shows how many files it will copy, folders it will create and (in
+Mirror mode) items it will delete, with **Show List** to see each one before
+anything happens. Update copies new and newer files; Mirror also deletes from
+DEST whatever isn't in SOURCE.
+
+## Commands and filetypes
+
+`FILES.CFG` uses the same layout as the Mac version:
+
+```toml
+[[button]]
+label = 'LHarc'
+command = 'C:\BIN\LHARC.TTP x {f} {d}\'
+run = 'output'          # show what it printed in a viewer window
+
+[[filetype]]
+name = 'Pictures'
+match = ['*.PI?', '*.NEO', '*.IMG']
+open = 'C:\ZVIEW\ZVIEW.APP {f}'
+```
+
+Placeholders: `{f}` each selected file (one run each), `{F}` all of them,
+`{o}`/`{O}` names only, `{s}`/`{d}` the SOURCE/DEST folders, `{Rs:Prompt}`
+asks. Under MiNT and MagiC programs start alongside Files; on plain TOS Files
+steps aside while they run and comes back afterwards.
+
+## Building
+
+Needs Thorsten Otto's m68k-atari-mint cross tools and gemlib
+(https://tho-otto.m68k.eu/crossmint.php):
+
+```sh
+make                 # build/FILES.PRG
+make test            # build/FILESTST.PRG (script runner + NatFeats output)
+tests/run.py tests/ops.scr --tos /path/to/tos206.img          # plain TOS in Hatari
+tests/run.py tests/ops.scr --tos ... --mint /path/to/freemint  # FreeMiNT + XaAES
+```
+
+`CROSS` in the Makefile points at the tools (default `~/opt/cross-mint`).
+The tests run Hatari with no window, drive the program from a script and
+check its state through NatFeats. `shot NAME` saves a screenshot to
+`tests/out/shots`.

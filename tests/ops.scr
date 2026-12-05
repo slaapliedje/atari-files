@@ -1,0 +1,119 @@
+# Navigation
+go C:\DOCS
+cursor OLD
+key 1c 0d
+dump
+key 0e 08
+dump
+# Select by pattern, copy to DEST
+src R
+go C:\OUT
+src L
+cmd Select *.TXT
+cmd Copy
+dump
+# Copy As
+cursor TABS.DOC
+answer TABS2.DOC
+cmd CopyAs
+src R
+dump
+# Rename in DEST
+cursor NOTES.TXT
+answer NOTE2.TXT
+cmd Rename
+# Make a folder, move a file into it
+answer NEWDIR
+cmd MakeDir
+src L
+go C:\OUT
+src R
+go C:\OUT\NEWDIR
+src L
+cursor README.TXT
+cmd Move
+dump
+# Delete (confirm)
+cursor TABS2.DOC
+choice 1
+cmd Delete
+dump
+# Copy a folder tree
+go C:\DOCS
+src R
+go C:\OUT
+src L
+cursor OLD
+cmd Copy
+src R
+dump
+src L
+# Find by name, then contents
+go C:\
+answer *.TXT
+answer
+answer C:\
+answer
+answer
+answer
+choice 1
+choice 2
+cmd Find
+dump
+shot find
+answer *.*
+answer needle
+answer C:\DOCS
+answer
+answer
+answer
+choice 1
+choice 2
+cmd Find
+dump
+cmd Locate
+dump
+# Find by size: files of 1 KB or more anywhere on C:
+answer *
+answer
+answer C:\
+answer 1
+answer
+answer
+choice 1
+choice 2
+cmd Find
+dump
+# Compare and Sync
+go C:\DOCS
+src R
+go C:\BACKUP
+src L
+cmd Compare
+dump
+shot compare
+choice 1
+choice 1
+cmd Sync
+src R
+cmd Refresh
+dump
+# Mirror deletes EXTRA.TXT
+src L
+choice 2
+choice 1
+cmd Sync
+src R
+cmd Refresh
+dump
+# Read, Info
+src L
+cursor NOTES.TXT
+cmd Read
+shot read
+key 23 68
+shot hex
+key 01 1b
+choice 1
+cmd Info
+quit
