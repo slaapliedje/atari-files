@@ -55,12 +55,29 @@ int lister_add(Lister *l, const char *name, long size, unsigned short time, unsi
 
 static Lister *sorting;
 
+static const char *extension(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+    return dot && dot != name ? dot + 1 : "";
+}
+
 static int compare_entries(const void *a, const void *b)
 {
     const Entry *x = a, *y = b;
-    int dx = (x->attr & FA_DIR) != 0, dy = (y->attr & FA_DIR) != 0;
-    if (sorting->mode == L_DIR && dx != dy) return dy - dx;
-    return istrcmp(sorting->pool + x->name, sorting->pool + y->name);
+    int dx = (x->attr & FA_DIR) != 0, dy = (y->attr & FA_DIR) != 0, r = 0;
+    const char *nx = path_base(sorting->pool + x->name), *ny = path_base(sorting->pool + y->name);
+    long d;
+    if (sorting->mode != L_DRIVES && sorting->sort != SORT_FOLDER && dx != dy) return dy - dx;
+    switch (sorting->sort) {
+    case SORT_SIZE: r = x->size < y->size ? 1 : x->size > y->size ? -1 : 0; break;      /* biggest first */
+    case SORT_DATE:
+        d = (((long)y->date << 16) | y->time) - (((long)x->date << 16) | x->time);          /* newest first */
+        r = d > 0 ? 1 : d < 0 ? -1 : 0;
+        break;
+    case SORT_TYPE: r = istrcmp(extension(nx), extension(ny)); break;
+    case SORT_FOLDER: r = istrcmp(sorting->pool + x->name, sorting->pool + y->name); break;
+    }
+    return r ? r : istrcmp(nx, ny);
 }
 
 void lister_sort(Lister *l)

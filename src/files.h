@@ -27,6 +27,7 @@ extern char app_dir[MAXPATH];     /* where FILES.PRG lives (and FILES.CFG) */
 
 enum { MARK_NONE, MARK_NEW, MARK_NEWER, MARK_OLDER, MARK_DIFF, MARK_SAME };
 enum { L_DIR, L_DRIVES, L_FIND };
+enum { SORT_NAME, SORT_SIZE, SORT_DATE, SORT_TYPE, SORT_FOLDER };
 
 typedef struct {
     long name;                 /* offset into the lister's name pool */
@@ -46,6 +47,7 @@ typedef struct {
     char *pool;
     long pool_used, pool_cap;
     int top, cursor;
+    int sort;                  /* SORT_NAME ... */
     GRECT path_r, list_r, bar_r; /* path bar, rows, scrollbar */
 } Lister;
 
@@ -138,6 +140,10 @@ void op_delete(void);
 void op_rename(void);
 void op_makedir(const char *name);
 void op_info(void);
+void op_sort(const char *how);
+void op_save_list(const char *path);
+void op_attrib(void);
+void op_touch(const char *date);
 int  copy_file(const char *from, const char *to, int keep_date);
 int  copy_tree(const char *from, const char *to, int move);
 int  delete_tree(const char *path);
@@ -193,6 +199,7 @@ int  test_step(void);          /* 1 while the script is running */
 int  test_answer(char *buf, int maxlen); /* queued prompt answer */
 int  test_choice(void);        /* queued button choice, or 0 */
 void test_dump(void);
+extern int test_real_ui;       /* show real dialogs (and screenshot them) instead of answering */
 #endif
 
 #endif

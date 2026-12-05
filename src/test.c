@@ -23,6 +23,7 @@ void nf_print(const char *text)
     nf_call(nf_stderr, line);
 }
 
+int test_real_ui;
 static char *script, *pos;
 static char answers[64][MAXPATH];
 static int nanswers, next_answer, choices[64], nchoices, next_choice, waiting;
@@ -123,6 +124,11 @@ int test_step(void)
         if (third) ks = atoi(third + 1);
         handle_key((scan << 8) | ascii, ks);
     }
+    else if (!strcmp(line, "launch")) {        /* really start a program (others are only logged) */
+        static char tail[2] = { 0, 0 };
+        shel_write(1, 1, has_magic ? SHW_PARALLEL : 1, arg, tail);
+    }
+    else if (!strcmp(line, "ui")) test_real_ui = !strcmp(arg, "real");
     else if (!strcmp(line, "dump")) test_dump();
     else if (!strcmp(line, "shot")) { char t[80]; scpy(t, "SHOT ", 80); scat(t, arg, 80); nf_print(t); waiting = 25; }
     else if (!strcmp(line, "wait")) waiting = atoi(arg);

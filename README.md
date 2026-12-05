@@ -7,7 +7,8 @@ bank, placeholder commands, filetypes and TOML config.
 
 - Runs on plain **TOS** (1.04 and later, EmuTOS) in medium or high resolution,
   and uses long filenames, `Dxreaddir` and parallel launching under
-  **FreeMiNT/XaAES** and **MagiC**.
+  **FreeMiNT/XaAES** and **MagiC**. Tested on TOS 1.04, TOS 2.06,
+  FreeMiNT 1.19 + XaAES, MagiC 6.2 and MagiC 6.3.
 - About 115 KB; fine on a 1 MB ST.
 
 ## Using it
@@ -53,16 +54,23 @@ Find searches by any mix of:
 - name patterns: `*.TXT;*.DOC`, `READ*`, `[A-C]*.PRG`
 - text inside files (case-insensitive)
 - size (larger / smaller than so many KB)
-- age (changed in the last N days)
+- date: changed after and/or before `YYYY-MM-DD`, or a number of days ago
+  (`7` = the last week)
+- attributes: read-only, hidden, system, archive
 - folders as well as files
 
-It looks in one or more places (`C:\;D:\GAMES`), or `*` for every hard drive,
-with or without subfolders. Results replace the SOURCE lister and keep their
+It looks in one or more places (`C:\;D:\GAMES`), with or without
+subfolders. The drive buttons (and All, ≥C, None) fill in the drives for you. Results replace the SOURCE lister and keep their
 full paths, so every command works on them: Copy them to DEST, Delete, Read,
 Run, Info. **Locate** (right-click Find) opens the folder of the result under
 the cursor in DEST. Double-clicking a found folder opens it in DEST, so the
 results stay. Parent returns to where the search started, and Esc stops a
 search, keeping what it found so far.
+
+Results can be sorted by name, size, date, type or folder (Lister menu, or
+`Sort size` in a command), saved as a text list (**Tools → Save List…**),
+and given new attributes (**Set Attributes…**) or a new date (**Set Date…**).
+These work in ordinary listers too.
 
 ## Sync
 
@@ -104,6 +112,18 @@ make test            # build/FILESTST.PRG (script runner + NatFeats output)
 tests/run.py tests/ops.scr --tos /path/to/tos206.img          # plain TOS in Hatari
 tests/run.py tests/ops.scr --tos ... --mint /path/to/freemint  # FreeMiNT + XaAES
 ```
+
+Other systems:
+
+```sh
+tests/run.py tests/ops.scr --magic-rom MAG62AM.IMG --magic-disk mag62wd.img     # MagiC 6.2 ROM, Mega STE
+tests/run.py tests/ops.scr --tos tos206.img --magic-root MAGIC.A --magic-disk mag62wd.img  # MagiC 6.3 from disk
+```
+
+MagiC can't use Hatari's emulated folder as a drive, so those runs copy the
+disk image, put Files and the test data on its C: and boot from it.
+`--magic-root` replaces the MagiC on that disk with a release tree, such as
+the open-source 6.3 (localise it first with `LANG/LOCALISE.SH EN`).
 
 `CROSS` in the Makefile points at the tools (default `~/opt/cross-mint`).
 The tests run Hatari with no window, drive the program from a script and

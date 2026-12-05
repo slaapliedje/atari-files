@@ -359,3 +359,125 @@ void op_info(void)
     choose(text_, ok, 1, 1);
     free_paths(paths, n);
 }
+
+/* ---- tools for any lister, find results especially ---- */
+
+int attr_form(const char *what, int *attrs);
+
+void op_sort(const char *how)
+{
+    static const char *names[] = { "name", "size", "date", "type", "folder" };
+    int i;
+    Lister *l = SRC;
+    if (*how) { for (i = 0; i < 5; i++) if (!istrcmp(how, names[i])) l->sort = i; }
+    else l->sort = (l->sort + 1) % (l->mode == L_FIND ? 5 : 4);
+    lister_sort(l);
+    l->top = l->cursor = 0;
+    redraw_lister(l);
+    {
+        char msg[40];
+        scpy(msg, "Sorted by ", sizeof msg);
+        scat(msg, names[l->sort], sizeof msg);
+        status_message(msg);
+    }
+}
+
+/* Writes the SOURCE list (full paths, sizes, dates) to a text file and shows it. */
+void op_save_list(const char *given)
+{
+    char path[MAXPATH], line[MAXPATH + 40], num[16];
+    Lister *l = SRC;
+    long fh;
+    int i, sel = lister_count_sel(l, 0);
+    if (*given) scpy(path, given, MAXPATH);
+    else {
+        path_join(path, app_dir, l->mode == L_FIND ? "FOUND.TXT" : "LIST.TXT");
+        if (!prompt("Save list as", sel ? "(the selected entries)" : "(every entry)", path, 60)) return;
+    }
+    fh = Fcreate(path, 0);
+    if (fh < 0) { alertf(1, "[ OK ]", "Can't create|%s|%s", path, err_text(fh)); return; }
+    if (l->mode == L_FIND) scpy(line, "Found: ", sizeof line), scat(line, l->title, sizeof line);
+    else scpy(line, l->path, sizeof line);
+    scat(line, "\r\n\r\n", sizeof line);
+    Fwrite(fh, strlen(line), line);
+    for (i = 0; i < l->n; i++) {
+        Entry *e = &l->e[i];
+        char full[MAXPATH];
+        int pad;
+        if (sel && !e->sel) continue;
+        lister_full_path(l, e, full);
+        line[0] = 0;
+        if (e->attr & FA_DIR) scpy(num, "<DIR>", sizeof num); else fmt_long(num, e->size);
+        for (pad = strlen(num); pad < 12; pad++) scat(line, " ", sizeof line);
+        scat(line, num, sizeof line);
+        scat(line, "  ", sizeof line);
+        scat(line, fmt_date(num, e->date), sizeof line);
+        scat(line, "  ", sizeof line);
+        scat(line, full, sizeof line);
+        scat(line, "\r\n", sizeof line);
+        Fwrite(fh, strlen(line), line);
+    }
+    Fclose(fh);
+    viewer_open(path, 0);
+}
+
+void op_attrib(void)
+{
+    char **paths;
+    int n = selected_paths(&paths), i, attrs, set_dir;
+    long a;
+    if (!n) { free_paths(paths, n); return; }
+    a = Fattrib(paths[0], 0, 0);
+    attrs = a < 0 ? 0 : (int)a & (FA_RDONLY | FA_HIDDEN | FA_SYSTEM | 0x20);
+    if (!attr_form(n == 1 ? path_base(paths[0]) : "the selected entries", &attrs)) { free_paths(paths, n); return; }
+    for (i = 0; i < n; i++) {
+        set_dir = path_is_dir(paths[i]);
+        a = Fattrib(paths[i], 1, attrs | (set_dir ? FA_DIR : 0));
+        if (a < 0) { alertf(1, "[ OK ]", "Can't change|%s|%s", path_base(paths[i]), err_text(a)); break; }
+    }
+    free_paths(paths, n);
+    lister_reload(SRC);
+    redraw_lister(SRC);
+}
+
+/* Datestamp: the selected files get "now" or a typed date and time. */
+void op_touch(const char *given)
+{
+    char **paths, text_[24];
+    int n = selected_paths(&paths), i, y, m, d, hh = 12, mm = 0;
+    unsigned short date = Tgetdate(), time_ = Tgettime();
+    _DOSTIME dt;
+    if (!n) { free_paths(paths, n); return; }
+    {
+        char num[12];
+        fmt_date(text_, date);
+        scat(text_, " ", sizeof text_);
+        num[0] = '0' + (time_ >> 11) / 10; num[1] = '0' + (time_ >> 11) % 10; num[2] = ':';
+        num[3] = '0' + ((time_ >> 5) & 63) / 10; num[4] = '0' + ((time_ >> 5) & 63) % 10; num[5] = 0;
+        scat(text_, num, sizeof text_);
+    }
+    if (*given) scpy(text_, given, sizeof text_);
+    else if (!prompt("Set date", "YYYY-MM-DD HH:MM", text_, 16)) { free_paths(paths, n); return; }
+    y = atoi(text_); m = atoi(text_ + 5); d = atoi(text_ + 8);
+    if (strlen(text_) >= 16) { hh = atoi(text_ + 11); mm = atoi(text_ + 14); }
+    if (y < 1980 || y > 2107 || m < 1 || m > 12 || d < 1 || d > 31 || hh > 23 || mm > 59) {
+        alertf(1, "[ OK ]", "Not a date:|%s", text_);
+        free_paths(paths, n);
+        return;
+    }
+    dt.date = ((y - 1980) << 9) | (m << 5) | d;
+    dt.time = (hh << 11) | (mm << 5);
+    for (i = 0; i < n; i++) {
+        long fh;
+        if (path_is_dir(paths[i])) continue;
+        fh = Fopen(paths[i], 2);
+        if (fh < 0) { alertf(1, "[ OK ]", "Can't open|%s|%s", path_base(paths[i]), err_text(fh)); continue; }
+        Fdatime(&dt, fh, 1);
+        Fclose(fh);
+    }
+    free_paths(paths, n);
+    if (SRC->mode == L_FIND) {   /* results keep their own copy of the date */
+        for (i = 0; i < SRC->n; i++) if (SRC->e[i].sel || i == SRC->cursor) { SRC->e[i].date = dt.date; SRC->e[i].time = dt.time; }
+    } else lister_reload(SRC);
+    redraw_lister(SRC);
+}

@@ -271,40 +271,194 @@ static void label_at(const char *s, short col, short row)
     add(0, G_STRING, 0, (long)s, col * cw, row * ch, strlen(s) * cw, ch);
 }
 
-int find_form(char *name, char *contains, char *where, char *minsize, char *maxsize, char *days,
-              int *subdirs, int *folders)
+/* Roots ("C:\") in a where-list are drives; the rest are folders kept as typed. */
+static int is_root(const char *item, int len)
 {
-    int f_name, f_sub, f_fold, ok, r;
-    short w = 60 * cw;
+    return (len == 2 || (len == 3 && item[2] == '\\')) && item[1] == ':';
+}
+
+static void where_from_drives(char *where, const int *drive_on, int maxlen)
+{
+    char out[MAXPATH], keep[MAXPATH];
+    const char *p = where;
+    int d;
+    out[0] = 0;
+    if (strcmp(where, "*"))
+        while (*p) {
+            int len = 0;
+            while (*p == ';' || *p == ' ') p++;
+            while (p[len] && p[len] != ';') len++;
+            if (len && !is_root(p, len)) {
+                if (len >= MAXPATH) len = MAXPATH - 1;
+                memcpy(keep, p, len); keep[len] = 0;
+                if (*out) scat(out, ";", MAXPATH);
+                scat(out, keep, MAXPATH);
+            }
+            p += len;
+        }
+    for (d = 0; d < 26; d++)
+        if (drive_on[d]) {
+            char root[4] = "C:\\";
+            root[0] = 'A' + d;
+            if (*out) scat(out, ";", MAXPATH);
+            scat(out, root, MAXPATH);
+        }
+    scpy(where, out, maxlen + 1);
+}
+
+static void drives_from_where(const char *where, int *drive_on)
+{
+    const char *p = where;
+    unsigned long map = Drvmap();
+    int d;
+    for (d = 0; d < 26; d++) drive_on[d] = 0;
+    if (!strcmp(where, "*")) { for (d = 2; d < 26; d++) drive_on[d] = (map >> d) & 1; return; }
+    while (*p) {
+        int len = 0;
+        while (*p == ';' || *p == ' ') p++;
+        while (p[len] && p[len] != ';') len++;
+        if (len && is_root(p, len)) { int c = (p[0] | 0x20) - 'a'; if (c >= 0 && c < 26) drive_on[c] = 1; }
+        p += len;
+    }
+}
+
+/* Name, contents, where (with drive buttons), size, dates, attributes. */
+int find_form(char *name, char *contains, char *where, char *minsize, char *maxsize, char *after, char *before,
+              int *attrs, int *subdirs, int *folders)
+{
+    int f_name, f_where, f_sub, f_fold, f_attr[4], ok, cancel, b_all, b_c, b_none, r, i, d;
+    int drive_btn[26], drive_on[26];
+    static char letters[26][2];
+    static const char *attr_names[] = { "Read-only", "Hidden", "System", "Archive" };
+    static const int attr_bits[] = { FA_RDONLY, FA_HIDDEN, FA_SYSTEM, 0x20 };
+    unsigned long map = Drvmap();
+    short w = 64 * cw, x, y, fw, fh, row;
 #ifdef FILES_TEST
+    char a[8];
+    if (!test_real_ui) {
     nf_print("PROMPT Find");
     if (!test_answer(name, 44)) return 0;
     test_answer(contains, 44); test_answer(where, 44);
-    test_answer(minsize, 6); test_answer(maxsize, 6); test_answer(days, 4);
+    test_answer(minsize, 6); test_answer(maxsize, 6);
+    test_answer(after, 10); test_answer(before, 10);
+    a[0] = 0; test_answer(a, 6);
+    *attrs = (strchr(a, 'R') ? FA_RDONLY : 0) | (strchr(a, 'H') ? FA_HIDDEN : 0) |
+             (strchr(a, 'S') ? FA_SYSTEM : 0) | (strchr(a, 'A') ? 0x20 : 0);
     r = test_choice(); if (r) *subdirs = r == 1;
     r = test_choice(); if (r) *folders = r == 1;
     return 1;
+    }
 #endif
-    begin(dlg_tree, w, ch * 12);
+    begin(dlg_tree, w, ch * 16);
     label_at("Find files", 2, 0);
     tree[nobj - 1].ob_y = ch / 2;
-    label_at("Name:", 2, 2);        f_name = field(0, name, 44, 14 * cw, 2 * ch);
-    label_at("Containing:", 2, 3);  field(0, contains, 44, 14 * cw, 3 * ch);
-    label_at("In:", 2, 4);          field(0, where, 44, 14 * cw, 4 * ch);
-    label_at("(separate with ; for several, * = all hard drives)", 2, 5);
-    label_at("Larger than", 2, 6);  field(0, minsize, 6, 14 * cw, 6 * ch);
-    label_at("KB  Smaller than", 21, 6); field(0, maxsize, 6, 38 * cw, 6 * ch);
-    label_at("KB", 45, 6);
-    label_at("Changed in the last", 2, 7); field(0, days, 4, 22 * cw, 7 * ch);
-    label_at("days", 27, 7);
-    f_sub = add(0, G_BUTTON, OF_SELECTABLE, (long)"Subfolders", 2 * cw, 9 * ch - ch / 4, 14 * cw, ch + 2);
-    f_fold = add(0, G_BUTTON, OF_SELECTABLE, (long)"Folders too", 18 * cw, 9 * ch - ch / 4, 14 * cw, ch + 2);
+    label_at("Name:", 2, 2);        f_name = field(0, name, 44, 15 * cw, 2 * ch);
+    label_at("Containing:", 2, 3);  field(0, contains, 44, 15 * cw, 3 * ch);
+    label_at("In:", 2, 4);          f_where = field(0, where, 44, 15 * cw, 4 * ch);
+    label_at("Drives:", 2, 5);
+    drives_from_where(where, drive_on);
+    x = 15; row = 5;
+    for (d = 0; d < 26; d++) {
+        drive_btn[d] = -1;
+        if (!((map >> d) & 1)) continue;
+        if (x > 15 + 12 * 3) { x = 15; row++; }
+        letters[d][0] = 'A' + d; letters[d][1] = 0;
+        drive_btn[d] = add(0, G_BUTTON, OF_TOUCHEXIT, (long)letters[d], x * cw, row * ch, 2 * cw + 2, ch);
+        if (drive_on[d]) tree[drive_btn[d]].ob_state |= OS_SELECTED;
+        x += 3;
+    }
+    b_all = add(0, G_BUTTON, OF_TOUCHEXIT, (long)"All", 54 * cw, 5 * ch, 4 * cw, ch);
+    b_c = add(0, G_BUTTON, OF_TOUCHEXIT, (long)">=C", 59 * cw, 5 * ch, 4 * cw, ch);
+    b_none = add(0, G_BUTTON, OF_TOUCHEXIT, (long)"None", 54 * cw, 6 * ch + 2, 9 * cw, ch);
+    row += 2;
+    label_at("Larger than", 2, row);   field(0, minsize, 6, 15 * cw, row * ch);
+    label_at("KB  Smaller than", 22, row); field(0, maxsize, 6, 39 * cw, row * ch);
+    label_at("KB", 46, row);
+    row++;
+    label_at("Changed after", 2, row); field(0, after, 10, 16 * cw, row * ch);
+    label_at("before", 28, row);       field(0, before, 10, 35 * cw, row * ch);
+    row++;
+    label_at("(YYYY-MM-DD, or a number of days ago)", 2, row);
+    row++;
+    label_at("Must be:", 2, row);
+    for (i = 0; i < 4; i++) {
+        f_attr[i] = add(0, G_BUTTON, OF_SELECTABLE, (long)attr_names[i], (12 + i * 12) * cw, row * ch, 11 * cw, ch + 1);
+        if (*attrs & attr_bits[i]) tree[f_attr[i]].ob_state |= OS_SELECTED;
+    }
+    row += 2;
+    f_sub = add(0, G_BUTTON, OF_SELECTABLE, (long)"Subfolders", 2 * cw, row * ch, 14 * cw, ch + 2);
+    f_fold = add(0, G_BUTTON, OF_SELECTABLE, (long)"Folders too", 18 * cw, row * ch, 14 * cw, ch + 2);
     if (*subdirs) tree[f_sub].ob_state |= OS_SELECTED;
     if (*folders) tree[f_fold].ob_state |= OS_SELECTED;
-    ok = add(0, G_BUTTON, OF_SELECTABLE | OF_DEFAULT | OF_EXIT, (long)"Find", w - 22 * cw, 10 * ch + ch / 4, 9 * cw, ch + 2);
-    add(0, G_BUTTON, OF_SELECTABLE | OF_EXIT, (long)"Cancel", w - 11 * cw, 10 * ch + ch / 4, 9 * cw, ch + 2);
-    r = run_tree(f_name);
+    ok = add(0, G_BUTTON, OF_SELECTABLE | OF_DEFAULT | OF_EXIT, (long)"Find", w - 22 * cw, row * ch, 9 * cw, ch + 2);
+    cancel = add(0, G_BUTTON, OF_SELECTABLE | OF_EXIT, (long)"Cancel", w - 11 * cw, row * ch, 9 * cw, ch + 2);
+    tree[0].ob_height = (row + 2) * ch;
+    tree[nobj - 1].ob_flags |= OF_LASTOB;
+    form_center(tree, &x, &y, &fw, &fh);
+    wind_update(BEG_UPDATE);
+    form_dial(FMD_START, 0, 0, 0, 0, x, y, fw, fh);
+    objc_draw(tree, 0, 8, x, y, fw, fh);
+#ifdef FILES_TEST
+    nf_print("SHOT findform");
+    evnt_timer(1500);
+#endif
+    for (;;) {
+        int changed = 0;
+        r = form_do(tree, f_name) & 0x7fff;
+        if (r == ok || r == cancel) break;
+        for (d = 0; d < 26; d++) if (drive_btn[d] == r) { drive_on[d] = !drive_on[d]; changed = 1; }
+        if (r == b_all || r == b_c || r == b_none)
+            for (d = 0; d < 26; d++) { drive_on[d] = ((map >> d) & 1) && (r == b_all || (r == b_c && d >= 2)); changed = 1; }
+        if (!changed) continue;
+        where_from_drives(where, drive_on, 44);
+        for (d = 0; d < 26; d++)
+            if (drive_btn[d] >= 0) {
+                if (drive_on[d]) tree[drive_btn[d]].ob_state |= OS_SELECTED;
+                else tree[drive_btn[d]].ob_state &= ~OS_SELECTED;
+            }
+        objc_draw(tree, 0, 8, x, y, fw, fh);
+        evnt_timer(120);   /* don't toggle again while the button's still held */
+    }
+    tree[r].ob_state &= ~OS_SELECTED;
+    form_dial(FMD_FINISH, 0, 0, 0, 0, x, y, fw, fh);
+    wind_update(END_UPDATE);
+    p_dirty = 1;
     *subdirs = (tree[f_sub].ob_state & OS_SELECTED) != 0;
     *folders = (tree[f_fold].ob_state & OS_SELECTED) != 0;
+    *attrs = 0;
+    for (i = 0; i < 4; i++) if (tree[f_attr[i]].ob_state & OS_SELECTED) *attrs |= attr_bits[i];
+    (void)f_where;
+    return r == ok;
+}
+
+/* Attribute toggles for Set Attributes. Returns 1 for OK. */
+int attr_form(const char *what, int *attrs)
+{
+    static const char *names[] = { "Read-only", "Hidden", "System", "Archive" };
+    static const int bits[] = { FA_RDONLY, FA_HIDDEN, FA_SYSTEM, 0x20 };
+    int f[4], ok, i, r;
+    short w = 54 * cw;
+#ifdef FILES_TEST
+    char a[8];
+    nf_print("PROMPT Attributes");
+    a[0] = 0;
+    if (!test_answer(a, 6)) return 0;
+    *attrs = (strchr(a, 'R') ? FA_RDONLY : 0) | (strchr(a, 'H') ? FA_HIDDEN : 0) |
+             (strchr(a, 'S') ? FA_SYSTEM : 0) | (strchr(a, 'A') ? 0x20 : 0);
+    return 1;
+#endif
+    begin(dlg_tree, w, ch * 7);
+    label_at("Set attributes", 2, 0);
+    tree[nobj - 1].ob_y = ch / 2;
+    add(0, G_STRING, 0, (long)what, 2 * cw, 2 * ch, (strlen(what) > 50 ? 50 : strlen(what)) * cw, ch);
+    for (i = 0; i < 4; i++) {
+        f[i] = add(0, G_BUTTON, OF_SELECTABLE, (long)names[i], (2 + i * 13) * cw, 3 * ch + ch / 2, 12 * cw, ch + 1);
+        if (*attrs & bits[i]) tree[f[i]].ob_state |= OS_SELECTED;
+    }
+    ok = add(0, G_BUTTON, OF_SELECTABLE | OF_DEFAULT | OF_EXIT, (long)"OK", w - 22 * cw, 5 * ch + ch / 4, 9 * cw, ch + 2);
+    add(0, G_BUTTON, OF_SELECTABLE | OF_EXIT, (long)"Cancel", w - 11 * cw, 5 * ch + ch / 4, 9 * cw, ch + 2);
+    r = run_tree(0);
+    *attrs = 0;
+    for (i = 0; i < 4; i++) if (tree[f[i]].ob_state & OS_SELECTED) *attrs |= bits[i];
     return r == ok;
 }

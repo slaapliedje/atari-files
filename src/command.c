@@ -158,6 +158,10 @@ static int builtin(const char *name, const char *arg)
     else if (!istrcmp(name, "edit")) each_file(edit_file, 0);
     else if (!istrcmp(name, "run")) each_file(run_file, 0);
     else if (!istrcmp(name, "info")) op_info();
+    else if (!istrcmp(name, "sort")) op_sort(arg);
+    else if (!istrcmp(name, "savelist")) op_save_list(arg);
+    else if (!istrcmp(name, "attrib")) op_attrib();
+    else if (!istrcmp(name, "touch")) op_touch(arg);
     else if (!istrcmp(name, "find")) find_files();
     else if (!istrcmp(name, "locate")) locate();
     else if (!istrcmp(name, "compare")) compare_listers();
@@ -205,7 +209,8 @@ static int is_builtin_name(const char *word)
 {
     static const char *names[] = { "copy", "copyas", "move", "moveas", "delete", "rename", "makedir",
         "read", "hex", "edit", "run", "info", "find", "locate", "compare", "sync", "select", "deselect",
-        "all", "none", "invert", "parent", "root", "drives", "swap", "samedir", "refresh", "go", "reload", "quit", 0 };
+        "all", "none", "invert", "parent", "root", "drives", "swap", "samedir", "refresh", "go", "reload", "quit",
+        "sort", "savelist", "attrib", "touch", 0 };
     int i;
     for (i = 0; names[i]; i++) if (!istrcmp(word, names[i])) return 1;
     return 0;

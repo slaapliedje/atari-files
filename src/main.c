@@ -28,18 +28,21 @@ static const MenuItem menu_spec[] = {
     { "  Parent      Backspace", "Parent" }, { "  Root", "Root" }, { "  Drives           F10", "Drives" },
     { "  Go to...", "Go" }, { "  Refresh", "Refresh" }, { "-", 0 },
     { "  Swap Listers      ^U", "Swap" }, { "  Same Folder in DEST", "SameDir" }, { "-", 0 },
-    { "  Show Hidden Files", "@hidden" },
+    { "  Show Hidden Files", "@hidden" }, { "-", 0 },
+    { "  Sort by Name", "Sort name" }, { "  Sort by Size", "Sort size" }, { "  Sort by Date", "Sort date" },
+    { "  Sort by Type", "Sort type" }, { "  Sort by Folder (found)", "Sort folder" },
     { "@ Tools ", 0 },
     { "  Info             ^I", "Info" }, { "  Compare          F9", "Compare" },
     { "  Sync...    Shift-F9", "Sync" }, { "-", 0 },
+    { "  Set Attributes...", "Attrib" }, { "  Set Date...", "Touch" }, { "  Save List...", "SaveList" }, { "-", 0 },
     { "  Edit Config", "@editcfg" }, { "  Reload Config", "Reload" },
     { 0, 0 }
 };
 
-static short menu_index[80];       /* object -> spec entry */
+static short menu_index[110];       /* object -> spec entry */
 static short hidden_item;
 
-static OBJECT mtree[80];
+static OBJECT mtree[110];
 static int mn;
 
 static int madd(int parent, int type, long spec, short x, short y, short w, short h)

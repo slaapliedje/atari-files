@@ -30,6 +30,7 @@ static const char default_config[] =
 "# Built-ins: Copy CopyAs Move MoveAs Delete Rename MakeDir Read Hex Edit Run\n"
 "#   Info Find Locate Compare Sync Select Deselect All None Invert Parent Root\n"
 "#   Drives Swap SameDir Refresh Go <path> Reload Quit\n"
+"#   Sort [name|size|date|type|folder]  SaveList [path]  Attrib  Touch [YYYY-MM-DD HH:MM]\n"
 "\n"
 "[[button]]\n"
 "label = 'Copy'\n"

@@ -3,15 +3,15 @@
 #include "files.h"
 
 typedef struct {
-    char name[80], contains[64], where[MAXPATH], minsize[12], maxsize[12], days[8];
-    int subdirs, folders;
+    char name[80], contains[64], where[MAXPATH], minsize[12], maxsize[12], after[12], before[12];
+    int attrs, subdirs, folders;
 } FindSpec;
 
-int find_form(char *name, char *contains, char *where, char *minsize, char *maxsize, char *days,
-              int *subdirs, int *folders);
+int find_form(char *name, char *contains, char *where, char *minsize, char *maxsize, char *after, char *before,
+              int *attrs, int *subdirs, int *folders);
 
-static FindSpec spec = { "*", "", "", "", "", "", 1, 0 };
-static long min_bytes, max_bytes, since_day;
+static FindSpec spec = { "*", "", "", "", "", "", "", 0, 1, 0 };
+static long min_bytes, max_bytes, after_day, before_day;
 static int stopped;
 static long scanned;
 static char *chunk;
@@ -32,6 +32,23 @@ static long parse_num(const char *s)
     if (!*s) return -1;
     while (*s >= '0' && *s <= '9') v = v * 10 + *s++ - '0';
     return v;
+}
+
+/* "2026-12-01" or "7" (days ago); -1 if empty or not understood. */
+static long parse_day(const char *s, long today)
+{
+    int y = 0, m = 0, d = 0, n = 0;
+    while (*s == ' ') s++;
+    if (!*s) return -1;
+    while (*s >= '0' && *s <= '9') { y = y * 10 + *s++ - '0'; n++; }
+    if (!*s) return today - y;                       /* a number of days */
+    if (n != 4 || (*s != '-' && *s != '/' && *s != '.')) return -1;
+    s++;
+    while (*s >= '0' && *s <= '9') m = m * 10 + *s++ - '0';
+    if (*s == '-' || *s == '/' || *s == '.') s++;
+    while (*s >= '0' && *s <= '9') d = d * 10 + *s++ - '0';
+    if (y < 1980 || m < 1 || m > 12 || d < 1 || d > 31) return -1;
+    return day_number((unsigned short)(((y - 1980) << 9) | (m << 5) | d));
 }
 
 static int contents_match(const char *path, long size)
@@ -65,10 +82,12 @@ static int matches(Lister *l, Entry *e)
     const char *name = ename(l, e);
     int dir = (e->attr & FA_DIR) != 0;
     if (!glob_any(*spec.name ? spec.name : "*", name)) return 0;
+    if (spec.attrs && (e->attr & spec.attrs) != spec.attrs) return 0;
+    if (after_day >= 0 && day_number(e->date) < after_day) return 0;
+    if (before_day >= 0 && day_number(e->date) > before_day) return 0;
     if (dir) return spec.folders && !*spec.contains && min_bytes < 0 && max_bytes < 0;
     if (min_bytes >= 0 && e->size < min_bytes) return 0;
     if (max_bytes >= 0 && e->size > max_bytes) return 0;
-    if (since_day >= 0 && day_number(e->date) < since_day) return 0;
     return 1;
 }
 
@@ -117,15 +136,15 @@ void find_files(void)
     long today;
     char count[16];
     if (!*spec.where || l->mode == L_DIR) default_where(spec.where);
-    if (!find_form(spec.name, spec.contains, spec.where, spec.minsize, spec.maxsize, spec.days,
-                   &spec.subdirs, &spec.folders)) return;
+    if (!find_form(spec.name, spec.contains, spec.where, spec.minsize, spec.maxsize, spec.after, spec.before,
+                   &spec.attrs, &spec.subdirs, &spec.folders)) return;
     min_bytes = parse_num(spec.minsize);
     max_bytes = parse_num(spec.maxsize);
     if (min_bytes > 0) min_bytes *= 1024;
     if (max_bytes >= 0) max_bytes = max_bytes * 1024 + 1023;
-    since_day = parse_num(spec.days);
     today = day_number(Tgetdate());
-    if (since_day >= 0) since_day = today - since_day;
+    after_day = parse_day(spec.after, today);
+    before_day = parse_day(spec.before, today);
     scpy(where, spec.where, MAXPATH);
     if (!strcmp(where, "*")) {
         unsigned long map = Drvmap();

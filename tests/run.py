@@ -20,8 +20,14 @@ p.add_argument('--timeout', type=float, default=120)
 p.add_argument('--keep', action='store_true', help="don't rebuild the drive")
 p.add_argument('--mint', default=os.environ.get('FILES_MINT', ''),
                help='unpacked FreeMiNT bootable snapshot (auto/, mint/): boots MiNT + XaAES, which runs Files')
+p.add_argument('--magic-rom', default=os.environ.get('FILES_MAGIC_ROM', ''),
+               help='MagiC ROM image (e.g. MAG62AM.IMG); a patched copy is used as TOS')
+p.add_argument('--magic-disk', default=os.environ.get('FILES_MAGIC_DISK', ''),
+               help='hard disk image with MagiC installed on C: (e.g. mag62wd.img); a copy gets Files')
+p.add_argument('--magic-root', default=os.environ.get('FILES_MAGIC_ROOT', ''),
+               help='a localised MagiC release tree (e.g. 6.3 MAGIC.A) to put on that disk instead; boots via AUTO under --tos')
 a = p.parse_args()
-if not a.tos:
+if not a.tos and not a.magic_rom:
     sys.exit('set --tos or FILES_TOS to a TOS image (TOS 1.04/2.06, or EmuTOS)')
 
 out = os.path.join(here, 'out'); drive = os.path.join(out, 'drive'); shots = os.path.join(out, 'shots')
@@ -31,6 +37,7 @@ if not os.path.exists(drive): shutil.copytree(os.path.join(here, 'data'), drive)
 os.makedirs(shots, exist_ok=True)
 for f in glob.glob(os.path.join(shots, 'grab*.png')): os.unlink(f)
 shutil.copy(os.path.join(root, 'build', 'FILESTST.PRG'), os.path.join(drive, 'FILES.PRG'))
+shutil.copy(a.script, os.path.join(drive, 'FILESTST.SCR'))
 if a.mint:
     for d in ('auto', 'mint'):
         shutil.copytree(os.path.join(a.mint, d), os.path.join(drive, d.upper()), dirs_exist_ok=True)
@@ -41,17 +48,52 @@ if a.mint:
         open(cnf, 'w', encoding='latin-1').write(text)
     a.memsize = '14336'
     a.timeout = max(a.timeout, 300)
-shutil.copy(a.script, os.path.join(drive, 'FILESTST.SCR'))
+disk = None
+if a.magic_rom or a.magic_root:   # MagiC can't use Hatari's emulated folder, so C: goes on an ACSI disk image
+    disk = os.path.join(out, 'magic-disk.img')
+    shutil.copy(a.magic_disk, disk)
+    size = os.path.getsize(disk)
+    if size % 512:   # Hatari wants whole sectors
+        with open(disk, 'ab') as f: f.write(b'\0' * (512 - size % 512))
+    att = subprocess.run(['hdiutil', 'attach', '-imagekey', 'diskimage-class=CRawDiskImage', disk],
+                         check=True, capture_output=True, text=True).stdout
+    dev = att.split()[0]
+    vol = [l.split('\t')[-1].strip() for l in att.splitlines() if '/Volumes/' in l][0]
+    if a.magic_root:   # swap the disk's MagiC for this release; its hard disk driver stays
+        for old in ('MAGIC.RAM', 'MAGX.INF', 'MAGXBOOT.PRG', 'MAGXCONF.CPX', 'BOOT.LOG', 'GEMSYS'):
+            p_ = os.path.join(vol, old)
+            if os.path.isdir(p_): shutil.rmtree(p_)
+            elif os.path.exists(p_): os.unlink(p_)
+        subprocess.run(['cp', '-RpX', a.magic_root + '/.', vol], check=True)
+        shutil.rmtree(os.path.join(vol, 'LANG'), ignore_errors=True)
+        boot = os.path.join(vol, 'AUTO', 'MAGXBOOT.TOS')
+        if os.path.exists(boot): os.replace(boot, boot[:-4] + '.PRG')
+    subprocess.run(['cp', '-RpX', drive + '/.', vol], check=True)
+    start = os.path.join(vol, 'GEMSYS', 'MAGIC', 'START')
+    shutil.copy(os.path.join(drive, 'FILES.PRG'), start)
+    shutil.copy(a.script, os.path.join(start, 'FILESTST.SCR'))
+    subprocess.run(['find', vol, '-name', '._*', '-delete'], capture_output=True)
+    for junk in ('.fseventsd', '.Spotlight-V100', '.Trashes'): shutil.rmtree(os.path.join(vol, junk), ignore_errors=True)
+    subprocess.run(['hdiutil', 'detach', dev], check=True, capture_output=True)
+    if a.magic_rom:
+        rom = bytearray(open(a.magic_rom, 'rb').read())
+        if rom[2:4] == b'\x06\x20': rom[2:4] = b'\x02\x06'   # Hatari only accepts TOS-like versions
+        a.tos = os.path.join(out, 'magic-rom.img')
+        open(a.tos, 'wb').write(rom)
+    a.machine = 'megaste'
+    a.memsize = '4096'
+    a.timeout = max(a.timeout, 200)
 home = os.path.join(out, 'home'); os.makedirs(home, exist_ok=True)   # keeps your own hatari.cfg out of it
 
 sock_path = '/tmp/files-hatari-%d.sock' % os.getpid()
 srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); srv.bind(sock_path); srv.listen(1)
 env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', HOME=home)
 args = ['hatari', '--confirm-quit', 'no', '--control-socket', sock_path, '--natfeats', 'yes',
-        '--machine', a.machine, '--tos', a.tos, '--memsize', a.memsize, '--harddrive', drive,
+        '--machine', a.machine, '--tos', a.tos, '--memsize', a.memsize,
         '--fast-forward', 'yes', '--sound', 'off', '--screenshot-dir', shots,
         '--gemdos-case', 'upper']
-if not a.mint: args += ['--auto', 'C:\\FILES.PRG']
+args += ['--acsi', '0=' + disk] if disk else ['--harddrive', drive]
+if not a.mint and not a.magic_rom and not a.magic_root: args += ['--auto', 'C:\\FILES.PRG']
 args += ['--monitor', 'rgb', '--tos-res', 'med'] if a.medium else ['--monitor', 'mono']
 proc = subprocess.Popen(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 srv.settimeout(20); ctl, _ = srv.accept()
@@ -80,6 +122,13 @@ while time.time() < deadline:
         if line.startswith('T: DONE'): ok = True
     if ok or proc.poll() is not None: break
     time.sleep(0.05)
+if not ok:   # see where it got stuck
+    try:
+        send('hatari-option --fast-forward no'); time.sleep(0.3)
+        send('hatari-shortcut screenshot'); time.sleep(0.8)
+        grabs = sorted(glob.glob(os.path.join(shots, 'grab*.png')))
+        if grabs: os.replace(grabs[-1], os.path.join(shots, 'timeout.png'))
+    except OSError: pass
 try: send('hatari-shortcut quit')
 except OSError: pass
 try: proc.wait(5)

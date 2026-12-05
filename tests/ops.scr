@@ -56,6 +56,8 @@ answer C:\
 answer
 answer
 answer
+answer
+answer
 choice 1
 choice 2
 cmd Find
@@ -67,22 +69,82 @@ answer C:\DOCS
 answer
 answer
 answer
+answer
+answer
 choice 1
 choice 2
 cmd Find
 dump
 cmd Locate
 dump
-# Find by size: files of 1 KB or more anywhere on C:
+# Find by size: 1 KB or more under C:\GAMES
 answer *
 answer
-answer C:\
+answer C:\GAMES
 answer 1
+answer
+answer
 answer
 answer
 choice 1
 choice 2
 cmd Find
+dump
+# Find by date: README.TXT files changed before 2021 (the old backup copy)
+answer README.TXT
+answer
+answer C:\
+answer
+answer
+answer
+answer 2021-01-01
+answer
+choice 1
+choice 2
+cmd Find
+dump
+# Sort results by size, save the list
+answer *.TXT
+answer
+answer C:\
+answer
+answer
+answer
+answer
+answer
+choice 1
+choice 2
+cmd Find
+cmd Sort size
+dump
+answer C:\FOUND.TXT
+cmd SaveList
+key 01 1b
+# Attributes: make NOTES.TXT read-only, then find read-only files
+go C:\DOCS
+cursor NOTES.TXT
+answer R
+cmd Attrib
+answer *
+answer
+answer C:\DOCS
+answer
+answer
+answer
+answer
+answer R
+choice 1
+choice 2
+cmd Find
+dump
+go C:\DOCS
+cursor NOTES.TXT
+answer
+cmd Attrib
+# Set a date
+cursor TABS.DOC
+answer 1999-12-31 23:59
+cmd Touch
 dump
 # Compare and Sync
 go C:\DOCS
