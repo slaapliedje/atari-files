@@ -95,7 +95,7 @@ void av_exit(void)
     if (av_server >= 0) send_msg(av_server, AV_EXIT, apid, 0, 0, 0, 0);
 }
 
-static void reload_listers(void)
+void reload_listers(void)
 {
     lister_reload(&listers[0]);
     lister_reload(&listers[1]);
@@ -1076,4 +1076,57 @@ void open_file(const char *path)
         if (choice == 1) remember_program(pattern, prog);
         launch_with(prog, path);
     }
+}
+
+/* ---- Edit in the compare window: the editor you have for this kind of file ---- */
+
+/* The program at the start of a filetype command, if it is one (not a built-in). */
+static int program_of(const char *cmd, char *prog)
+{
+    char w[MAXPATH];
+    int n = 0;
+    while (*cmd == ' ') cmd++;
+    if (*cmd == '\'') { cmd++; while (*cmd && *cmd != '\'' && n < MAXPATH - 1) w[n++] = *cmd++; }
+    else while (*cmd && *cmd != ' ' && n < MAXPATH - 1) w[n++] = *cmd++;
+    w[n] = 0;
+    if (!glob_any("*.PRG;*.APP;*.TTP;*.GTP;*.TOS", path_base(w))) return 0;
+    scpy(prog, w, MAXPATH);
+    return 1;
+}
+
+/* Opens `path` in an editor: a [[filetype]] or the desktop's program for its own
+   type, then whatever opens .TXT files, then editor = in FILES.CFG, and
+   otherwise asks (and can remember the answer for .TXT). */
+int edit_with_editor(const char *path)
+{
+    char prog[MAXPATH], text_[MAXPATH + 60];
+    int via_av, pass;
+    Filetype *t;
+    for (pass = 0; pass < 2; pass++) {
+        const char *nm = pass ? "TEXT.TXT" : path_base(path);
+        t = filetype_for(nm);
+        if (t && t->open && program_of(t->open, prog)) goto launch;
+        if (desktop_app_for(pass ? nm : path, prog, &via_av)) {
+            char arg[MAXPATH];
+            if (!pass && via_av && av_start_program(path, 0)) { log_("EDIT VIA DESKTOP", path); return 1; }
+            if (strchr(prog, '\\')) goto launch;
+            quote_arg(arg, path);
+            if (va_start_running(prog, arg)) return 1;
+        }
+    }
+    if (cfg.editor && *cfg.editor) { scpy(prog, cfg.editor, MAXPATH); goto launch; }
+    if (!pick_program("*.TXT", prog)) return 0;
+    {
+        static const char *again[] = { "Always", "Just Once", "Cancel" };
+        int c;
+        scpy(text_, "Open text files with|", sizeof text_); scat(text_, path_base(prog), sizeof text_);
+        scat(text_, " from now on?", sizeof text_);
+        c = choose(text_, again, 3, 1);
+        if (c == 3) return 0;
+        if (c == 1) remember_program("*.TXT", prog);
+    }
+launch:
+    log_("EDIT", prog);
+    launch_with(prog, path);
+    return 1;
 }

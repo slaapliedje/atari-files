@@ -1,0 +1,40 @@
+# The compare window: copying differences across, undo, save, Edit
+go C:\CMP
+sel README.TXT
+sel README2.TXT
+cmd Compare
+echo -- copy the first difference into the right file, then undo
+key 34 3e
+shot ce-copied
+wait 60
+key 16 75
+echo -- the first two differences into the left file, then save
+key 33 3c
+key 33 3c
+shot ce-left
+wait 60
+key 1f 73
+exists C:\CMP\README.BAK
+key 01 1b
+echo -- compare again: those two are gone
+cmd None
+sel README.TXT
+sel README2.TXT
+cmd Compare
+echo -- unsaved copy, close: Discard
+key 34 3e
+choice 2
+key 01 1b
+echo -- Edit the right file: nothing set up, so it asks
+cmd None
+sel README.TXT
+sel README2.TXT
+cmd Compare
+key 0f 09
+answer C:\BIN\VIEWER.PRG
+choice 2
+key 12 65
+shot ce-edit
+wait 60
+key 01 1b
+quit

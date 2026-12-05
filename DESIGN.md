@@ -59,5 +59,8 @@
 4. ✅ **v0.4** A compare window like Total Commander's: two files side by
    side, text lined up line by line or hex, differences marked, jumping
    between them; the `diff` list is still there as a report.
-5. **Next.** Saving the lister paths, popup menus of filetype actions,
+5. ✅ **v0.5** Copying differences from one side to the other, Undo, Save
+   (with `.BAK`), and Edit in the editor set up for the file type or `.TXT`;
+   files changed by the editor are read again.
+6. **Next.** Saving the lister paths, popup menus of filetype actions,
    searching inside archives.

@@ -10,7 +10,7 @@ bank, placeholder commands, filetypes and TOML config.
   **FreeMiNT/XaAES** and **MagiC**. Tested on TOS 1.04 (Mega ST),
   2.06 (Mega STE), 3.06 (TT), 4.04 and 5.00 (Falcon and TT), FreeMiNT 1.19
   + XaAES, MagiC 6.2 and MagiC 6.3, in mono, ST medium and TT medium.
-- About 155 KB; fine on a 1 MB ST.
+- About 160 KB; fine on a 1 MB ST.
 
 ## Using it
 
@@ -67,10 +67,24 @@ Otherwise the **compare window** shows both files side by side:
   with each differing byte marked.
 
 Marked text is red in colour modes and inverted in monochrome. The buttons
-(or keys) are **First**, **Prev** (P), **Next** (N), **Last**, **Hex**/**Text**
-(H: a text file in hex), and **Report** (R: the old `diff`-style list,
-`FILESCMP.TXT`, in the viewer). Arrows, Shift-arrows, Space and Clr/Home
-scroll both sides together; Esc closes.
+(or keys) are:
+
+| Button | Key | |
+|---|---|---|
+| First, Prev, Next, Last | P, N | jump between differences |
+| ◂ Copy, Copy ▸ | `<`, `>` | copy the current difference (the bar between the panes) into the left or right file, then go on to the next |
+| Undo | U, Undo, ^Z | take back the last copies (up to 16) |
+| Save | S, ^S | write the changed file(s); the old one is kept as `NAME.BAK`, with the file's own line ends (CR LF or LF) |
+| Edit | E | open the active side (Tab, or click in it) in your editor |
+| Hex / Text | H | show a text file in hex |
+| Report | R | the old `diff`-style list, `FILESCMP.TXT`, in the viewer |
+
+Arrows, Shift-arrows, Space and Clr/Home scroll both sides together; Esc
+closes (asking about unsaved changes). **Edit** uses the program you have for
+that kind of file: a `[[filetype]]` in `FILES.CFG` or your desktop's
+assignment, then whatever opens `.TXT` files, then `editor =`, and otherwise
+asks (it can remember the answer for `.TXT` files). When you come back the
+window reads the file again if it changed.
 
 ## Opening files
 

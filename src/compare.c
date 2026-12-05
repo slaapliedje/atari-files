@@ -239,7 +239,7 @@ static int files_chosen(char a[MAXPATH], char b[MAXPATH])
     return 0;
 }
 
-static char *load_file(const char *path, long *len)
+char *load_file(const char *path, long *len)
 {
     long fh = Fopen(path, 0), n;
     char *buf;

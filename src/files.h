@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VERSION "0.4"
+#define VERSION "0.5"
 #define MAXPATH 256
 #define MAXNAME 128
 
@@ -164,6 +164,9 @@ void find_files(void);
 void locate(void);
 void compare_listers(void);
 void compare_files(void);
+char *load_file(const char *path, long *len);
+void reload_listers(void);
+int  edit_with_editor(const char *path);   /* 1 if an editor was started */
 void compare_report(const char *a, const char *b, char *x, long nx, char *y, long ny);
 typedef struct { char *s; int len; unsigned long hash; } Line;
 Line *split_lines(char *buf, long len, int *count);   /* CR LF and LF alike */

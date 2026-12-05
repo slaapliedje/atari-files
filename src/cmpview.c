@@ -7,8 +7,13 @@
 
 typedef struct { int a, b; char kind; } Row;   /* line numbers or -1; ' ' same, 'c' changed, 'd' left only, 'a' right only */
 
-enum { B_FIRST, B_PREV, B_NEXT, B_LAST, B_HEX, B_REPORT, B_COUNT };
-static const char *labels[B_COUNT] = { "First", "Prev", "Next", "Last", "Hex", "Report" };
+enum { B_FIRST, B_PREV, B_NEXT, B_LAST, B_TOLEFT, B_TORIGHT, B_UNDO, B_SAVE, B_EDIT, B_HEX, B_REPORT, B_COUNT };
+static const char *labels[B_COUNT] = { "First", "Prev", "Next", "Last", "\004 Copy", "Copy \003", "Undo", "Save",
+                                       "Edit", "Hex", "Report" };
+static const char gap_after[B_COUNT] = { 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 };   /* a wider gap between groups */
+
+#define MAXUNDO 16
+typedef struct { int side, n, dirty; long row; Line *line; } Undo;   /* row: where the copy was */
 
 static struct {
     short handle;
@@ -24,7 +29,17 @@ static struct {
     int left;
     long same, changed, added, deleted, hunks, diffbytes;
     char title[40], info[120];
+    int side;                   /* the side Edit works on (Tab, or click in it) */
+    int dirty[2], crlf[2], endnl[2];
+    long fsize[2];
+    unsigned short ftime[2], fdate[2];
+    char *pool;                 /* copied lines' text: blocks chained by their first pointer */
+    Undo undo[MAXUNDO];
+    int nundo;
 } C;
+
+static int build_rows(int show);
+static void refresh(void);
 
 static int color = -1;
 
@@ -161,21 +176,28 @@ static void text_at(short x, short y, const char *s, int col)
     v_gtext(vh, x, y, (char *)s);
 }
 
+static short button_x(const GRECT *bar, int i, short *w)
+{
+    int k;
+    short x = bar->g_x + cw / 2;
+    for (k = 0; k < i; k++) x += (strlen(labels[k]) + 1) * cw + cw / 2 + (gap_after[k] ? cw : 0);
+    *w = (strlen(labels[i]) + 1) * cw;
+    return x;
+}
+
 static void draw_bar(const GRECT *bar)
 {
     int i;
-    short x = bar->g_x + cw / 2, p[4];
+    short p[4];
     fill(bar->g_x, bar->g_y, bar->g_w, bar->g_h, 0, FIS_SOLID, 0);
+    vsl_color(vh, 1);
     for (i = 0; i < B_COUNT; i++) {
         const char *t = i == B_HEX && C.hex && C.line[0] ? "Text" : labels[i];
-        short w = (strlen(labels[i]) + 2) * cw;
-        short pl[10];
+        short w, x = button_x(bar, i, &w), pl[10];
         pl[0] = x; pl[1] = bar->g_y + 2; pl[2] = x + w; pl[3] = pl[1]; pl[4] = pl[2]; pl[5] = bar->g_y + bar->g_h - 3;
         pl[6] = x; pl[7] = pl[5]; pl[8] = x; pl[9] = pl[1];
-        vsl_color(vh, 1);
         v_pline(vh, 5, pl);
-        text_at(x + (w - strlen(t) * cw) / 2, bar->g_y + 3, t, 1);
-        x += w + cw;
+        text_at(x + (w - strlen(t) * cw) / 2 + 1, bar->g_y + 3, t, 1);
     }
     p[0] = bar->g_x; p[1] = bar->g_y + bar->g_h - 1; p[2] = bar->g_x + bar->g_w - 1; p[3] = p[1];
     v_pline(vh, 2, p);
@@ -188,11 +210,20 @@ static void draw_head(const GRECT *head, int pw)
         short x = head->g_x + side * (pw + cw);
         int cols = pw / cw - 1, n = strlen(C.path[side]);
         char t[MAXPATH];
-        fill(x, head->g_y, pw, head->g_h - 1, 1, FIS_SOLID, 0);
-        if (n > cols && cols > 3) { scpy(t, "..", sizeof t); scat(t, C.path[side] + n - (cols - 2), sizeof t); }
-        else scpy(t, C.path[side], sizeof t);
-        if ((int)strlen(t) > cols && cols > 0) t[cols] = 0;
-        text_at(x + cw / 2, head->g_y + 1, t, 0);
+        int on = side == C.side;
+        short pl[10];
+        if (C.dirty[side]) cols -= 2;
+        fill(x, head->g_y, pw, head->g_h - 1, on ? 1 : 0, FIS_SOLID, 0);
+        if (!on) {                      /* the other side: just outlined */
+            pl[0] = x; pl[1] = head->g_y; pl[2] = x + pw - 1; pl[3] = pl[1]; pl[4] = pl[2]; pl[5] = head->g_y + head->g_h - 2;
+            pl[6] = x; pl[7] = pl[5]; pl[8] = x; pl[9] = pl[1];
+            vsl_color(vh, 1); v_pline(vh, 5, pl);
+        }
+        scpy(t, C.dirty[side] ? "* " : "", sizeof t);
+        if (n > cols && cols > 3) { scat(t, "..", sizeof t); scat(t, C.path[side] + n - (cols - 2), sizeof t); }
+        else scat(t, C.path[side], sizeof t);
+        if ((int)strlen(t) > cols + (C.dirty[side] ? 2 : 0) && cols > 0) t[cols + (C.dirty[side] ? 2 : 0)] = 0;
+        text_at(x + cw / 2, head->g_y + 1, t, on ? 0 : 1);
     }
 }
 
@@ -237,6 +268,25 @@ static void draw_row(int side, long r, short x, short y, int pw)
     }
 }
 
+static int row_differs(long r);
+/* The block of differences Copy works on: the one last jumped to, or else the
+   first one on screen. */
+static int current_block(long *r0, long *r1)
+{
+    long r, n = total_rows(), last = C.top + body_rows();
+    if (C.hex) return 0;
+    r = C.cur;
+    if (r < 0 || r >= n || !row_differs(r) || (r > 0 && row_differs(r - 1)) || r < C.top || r > last) {
+        for (r = C.top; r < n && r <= last; r++) if (row_differs(r)) break;
+        if (r >= n || r > last) return 0;
+        while (r > 0 && row_differs(r - 1)) r--;
+    }
+    *r0 = r;
+    while (r < n && row_differs(r)) r++;
+    *r1 = r;
+    return 1;
+}
+
 static void draw(const GRECT *clip)
 {
     GRECT bar, head, body, t;
@@ -258,6 +308,13 @@ static void draw(const GRECT *clip)
     p[0] = p[2] = body.g_x + pw + cw / 2; p[1] = head.g_y; p[3] = body.g_y + body.g_h - 1;
     vsl_color(vh, 1);
     v_pline(vh, 2, p);
+    {   /* the difference Copy works on: a bar between the panes */
+        long r0, r1;
+        if (current_block(&r0, &r1))
+            for (r = r0; r < r1; r++)
+                if (r >= C.top && r <= C.top + nr)
+                    fill(body.g_x + pw + 1, body.g_y + (short)(r - C.top) * ch, cw - 2, ch, 1, FIS_SOLID, 0);
+    }
     vs_clip(vh, 0, p);
 }
 
@@ -293,7 +350,7 @@ static void set_info(void)
         fmt_long(a, C.added); scat(C.info, "  Added ", sizeof C.info); scat(C.info, a, sizeof C.info);
         fmt_long(a, C.deleted); scat(C.info, "  Deleted ", sizeof C.info); scat(C.info, a, sizeof C.info);
     }
-    scat(C.info, "    N/P next/previous", sizeof C.info);
+    scat(C.info, "   N/P next  </> copy  U undo  S save  E edit", sizeof C.info);
     wind_set_str(C.handle, WF_INFO, C.info);
 }
 
@@ -335,6 +392,260 @@ static int jump(int dir)          /* to the next (1) or previous (-1) block of d
     return 0;
 }
 
+/* ---- editing: copying differences across, undo, save ---- */
+
+static char *pool_alloc(long n)
+{
+    char *b = malloc(n + sizeof(char *));
+    if (!b) return 0;
+    *(char **)b = C.pool;
+    C.pool = b;
+    return b + sizeof(char *);
+}
+
+static void file_stamp(int side)
+{
+    _DTA dta, *old = Fgetdta();
+    Fsetdta(&dta);
+    if (Fsfirst(C.path[side], 0x07) == 0) { C.fsize[side] = dta.dta_size; C.ftime[side] = dta.dta_time; C.fdate[side] = dta.dta_date; }
+    else C.fsize[side] = -1;
+    Fsetdta(old);
+}
+
+static int stamp_changed(int side)
+{
+    long size = C.fsize[side];
+    unsigned short t = C.ftime[side], d = C.fdate[side];
+    int changed;
+    file_stamp(side);
+    changed = size != C.fsize[side] || t != C.ftime[side] || d != C.fdate[side];
+    if (!changed) return 0;
+    C.fsize[side] = size; C.ftime[side] = t; C.fdate[side] = d;   /* until it's reloaded */
+    return 1;
+}
+
+/* Keeps the file's own line ends (CR LF or LF) and whether it ends with one. */
+static void line_style(int side)
+{
+    long k, n = C.size[side];
+    const char *d = C.data[side];
+    C.crlf[side] = 1;
+    for (k = 0; k < n; k++) if (d[k] == '\n') { C.crlf[side] = k > 0 && d[k - 1] == '\r'; break; }
+    C.endnl[side] = n == 0 || d[n - 1] == '\n';
+}
+
+static void count_bytes(void)
+{
+    long k;
+    C.diffbytes = 0;
+    for (k = 0; k < C.size[0] || k < C.size[1]; k++)
+        if (k >= C.size[0] || k >= C.size[1] || C.data[0][k] != C.data[1][k]) C.diffbytes++;
+}
+
+static void clear_undo(void)
+{
+    int i;
+    for (i = 0; i < C.nundo; i++) free(C.undo[i].line);
+    C.nundo = 0;
+}
+
+static void push_undo(int side, long row)   /* the side's current lines move to the undo list */
+{
+    Undo *u;
+    if (C.nundo == MAXUNDO) { free(C.undo[0].line); memmove(C.undo, C.undo + 1, (MAXUNDO - 1) * sizeof(Undo)); C.nundo--; }
+    u = &C.undo[C.nundo++];
+    u->side = side; u->n = C.nline[side]; u->dirty = C.dirty[side]; u->line = C.line[side]; u->row = row;
+}
+
+/* Rows again after a change; Copy then works on the next difference from `near`. */
+static void rebuild(long near)
+{
+    long r, n;
+    build_rows(0);
+    n = total_rows();
+    C.cur = -1;
+    for (r = near < 0 ? 0 : near; r < n; r++)
+        if (row_differs(r) && (r == 0 || !row_differs(r - 1))) { C.cur = r; break; }
+    if (C.cur >= 0 && (C.cur < C.top || C.cur >= C.top + body_rows())) C.top = C.cur - 3;
+#ifdef FILES_TEST
+    {
+        char t[120], n1[12];
+        scpy(t, "CMPVIEW rows=", sizeof t); fmt_long(n1, C.nrows); scat(t, n1, sizeof t);
+        scat(t, " changed=", sizeof t); fmt_long(n1, C.changed); scat(t, n1, sizeof t);
+        scat(t, " added=", sizeof t); fmt_long(n1, C.added); scat(t, n1, sizeof t);
+        scat(t, " deleted=", sizeof t); fmt_long(n1, C.deleted); scat(t, n1, sizeof t);
+        scat(t, C.dirty[0] ? " dirty-left" : "", sizeof t); scat(t, C.dirty[1] ? " dirty-right" : "", sizeof t);
+        nf_print(t);
+    }
+#endif
+    refresh();
+}
+
+/* The current difference, from one side to the other (to: 1 = into the right file). */
+static void copy_block(int to)
+{
+    long r0, r1, r, bytes = 0;
+    int from = 1 - to, start, count = 0, take0 = -1, ntake = 0, k, n, ins = -1;
+    Line *src, *dst, *nl;
+    char *text_;
+    if (C.hex || !C.line[0]) { alertf(1, "[ OK ]", "Copying works on text files,|in the text view."); return; }
+    if (!current_block(&r0, &r1)) { Bconout(2, 7); return; }
+    for (r = 0; r < r0; r++) { int v = to ? C.rows[r].b : C.rows[r].a; if (v >= 0) ins = v; }
+    start = ins + 1;
+    for (r = r0; r < r1; r++) {
+        int d = to ? C.rows[r].b : C.rows[r].a, si = to ? C.rows[r].a : C.rows[r].b;
+        if (d >= 0) count++;
+        if (si >= 0) { if (take0 < 0) take0 = si; ntake++; }
+    }
+    src = C.line[from]; dst = C.line[to];
+    for (k = 0; k < ntake; k++) bytes += src[take0 + k].len;
+    n = C.nline[to] - count + ntake;
+    nl = malloc((long)(n > 0 ? n : 1) * sizeof(Line));
+    text_ = nl ? pool_alloc(bytes + 1) : 0;
+    if (!nl || !text_) { free(nl); alertf(1, "[ OK ]", "Not enough memory."); return; }
+    memcpy(nl, dst, (long)start * sizeof(Line));
+    for (k = 0; k < ntake; k++) {        /* the lines' text gets a copy of its own */
+        nl[start + k] = src[take0 + k];
+        memcpy(text_, src[take0 + k].s, src[take0 + k].len);
+        nl[start + k].s = text_;
+        text_ += src[take0 + k].len;
+    }
+    memcpy(nl + start + ntake, dst + start + count, (long)(C.nline[to] - start - count) * sizeof(Line));
+    push_undo(to, r0);
+    C.line[to] = nl; C.nline[to] = n; C.dirty[to] = 1;
+    rebuild(r0);
+}
+
+static void undo(void)
+{
+    Undo *u;
+    if (!C.nundo) { Bconout(2, 7); return; }
+    u = &C.undo[--C.nundo];
+    free(C.line[u->side]);
+    C.line[u->side] = u->line; C.nline[u->side] = u->n; C.dirty[u->side] = u->dirty;
+    rebuild(u->row);                  /* back on the difference it undid */
+}
+
+/* Reads one side from disk again (after saving it, or an editor changed it). */
+static int reload_side(int side)
+{
+    long n;
+    char *d = load_file(C.path[side], &n);
+    if (!d) { alertf(1, "[ OK ]", "Can't read|%s", C.path[side]); return 0; }
+    clear_undo();                     /* the old lines point into the old text */
+    free(C.data[side]);
+    C.data[side] = d; C.size[side] = n;
+    if (C.line[0]) {
+        free(C.line[side]);
+        C.line[side] = split_lines(d, n, &C.nline[side]);
+        if (!C.line[side]) { C.nline[side] = 0; alertf(1, "[ OK ]", "Not enough memory."); }
+    }
+    C.dirty[side] = 0;
+    line_style(side);
+    file_stamp(side);
+    count_bytes();
+    return 1;
+}
+
+/* Writes one side's lines; the old file becomes NAME.BAK. */
+static int write_side(int side)
+{
+    char bak[MAXPATH], *dot;
+    const char *eol = C.crlf[side] ? "\r\n" : "\n", *path = C.path[side];
+    long fh, k, el = strlen(eol);
+    int ok = 1, backed = 0;
+    scpy(bak, path, MAXPATH);
+    dot = strrchr((char *)path_base(bak), '.');
+    if (dot) *dot = 0;
+    scat(bak, ".BAK", MAXPATH);
+    if (istrcmp(bak, path)) {
+        Fdelete(bak);
+        if (Frename(0, path, bak) < 0) { alertf(1, "[ OK ]", "Can't make the backup|%s", bak); return 0; }
+        backed = 1;
+    }
+    fh = Fcreate(path, 0);
+    if (fh < 0) {
+        alertf(1, "[ OK ]", "Can't write|%s|%s", path, err_text(fh));
+        if (backed) Frename(0, bak, path);
+        return 0;
+    }
+    for (k = 0; k < C.nline[side]; k++) {
+        Line *l = &C.line[side][k];
+        if (l->len && Fwrite(fh, l->len, l->s) != l->len) ok = 0;
+        if ((k + 1 < C.nline[side] || C.endnl[side]) && Fwrite(fh, el, eol) != el) ok = 0;
+    }
+    Fclose(fh);
+    if (!ok) alertf(1, "[ OK ]", "Couldn't write all of|%s|(disk full?) The old file|is %s", path, path_base(bak));
+#ifdef FILES_TEST
+    { char t[MAXPATH + 8]; scpy(t, "SAVED ", sizeof t); scat(t, path, sizeof t); nf_print(t); }
+#endif
+    return ok;
+}
+
+static int save_all(void)
+{
+    int side, ok = 1, any = 0;
+    for (side = 0; side < 2; side++)
+        if (C.dirty[side]) {
+            any = 1;
+            if (!write_side(side)) { ok = 0; continue; }
+            reload_side(side);
+        }
+    if (!any) return 1;
+    reload_listers();
+    rebuild(C.cur >= 0 ? C.cur : C.top);
+    return ok;
+}
+
+/* Unsaved copies: save, discard, or (if `can_cancel`) stay. 0 = stay. */
+static int ask_save(int can_cancel)
+{
+    static const char *b3[] = { "Save", "Discard", "Cancel" };
+    int side, c;
+    char t[MAXPATH + 40];
+    for (side = 0; side < 2; side++) {
+        if (!C.dirty[side]) continue;
+        scpy(t, "Save the changes to|", sizeof t); scat(t, path_base(C.path[side]), sizeof t); scat(t, "?", sizeof t);
+        c = choose(t, b3, can_cancel ? 3 : 2, 1);
+        if (c == 3) return 0;
+        if (c == 1) { if (!write_side(side) && can_cancel) return 0; }
+        C.dirty[side] = 0;
+    }
+    return 1;
+}
+
+/* An editor (or anything else) changed a file: read it again. */
+static void check_changes(void)
+{
+    static const char *b2[] = { "Reload", "Keep Mine" };
+    int side, any = 0;
+    char t[MAXPATH + 60];
+    if (!C.handle) return;
+    for (side = 0; side < 2; side++) {
+        if (!stamp_changed(side)) continue;
+        if (C.dirty[side]) {
+            scpy(t, path_base(C.path[side]), sizeof t);
+            scat(t, " was changed on disk.|Reload it? (Your copies into|it are lost.)", sizeof t);
+            if (choose(t, b2, 2, 1) != 1) { file_stamp(side); continue; }
+        }
+        if (reload_side(side)) any = 1;
+    }
+    if (any) rebuild(C.cur >= 0 ? C.cur : C.top);
+}
+
+static void edit(void)
+{
+    static const char *b2[] = { "Save", "Cancel" };
+    char t[MAXPATH + 60];
+    int side = C.side;
+    if (C.dirty[side]) {
+        scpy(t, "Save your changes to|", sizeof t); scat(t, path_base(C.path[side]), sizeof t);
+        scat(t, "|before editing it?", sizeof t);
+        if (choose(t, b2, 2, 1) != 1 || !save_all()) return;
+    }
+    if (edit_with_editor(C.path[side])) check_changes();   /* single-tasking: it has finished */
+}
+
 static void action(int b)
 {
     switch (b) {
@@ -342,15 +653,21 @@ static void action(int b)
     case B_PREV: if (!jump(-1)) Bconout(2, 7); break;
     case B_NEXT: if (!jump(1)) Bconout(2, 7); break;
     case B_LAST: C.cur = total_rows(); jump(-1); break;
+    case B_TOLEFT: copy_block(0); break;
+    case B_TORIGHT: copy_block(1); break;
+    case B_UNDO: undo(); break;
+    case B_SAVE: save_all(); break;
+    case B_EDIT: edit(); break;
     case B_HEX:
         if (!C.line[0]) break;
-        if (C.hex) {                     /* back to the row holding this offset's line */
-            C.hex = 0; C.top = 0;
-        } else { C.hex = 1; hex_layout(); C.top = 0; }
-        C.cur = -1; C.left = 0;
+        if (!C.hex && (C.dirty[0] || C.dirty[1])) { alertf(1, "[ OK ]", "Save your changes first|to see them in hex."); break; }
+        C.hex = !C.hex;
+        if (C.hex) hex_layout();
+        C.top = 0; C.cur = -1; C.left = 0;
         refresh();
         break;
     case B_REPORT:
+        if (C.dirty[0] || C.dirty[1]) { alertf(1, "[ OK ]", "Save your changes first|for a report of them."); break; }
         compare_report(C.path[0], C.path[1], C.data[0], C.size[0], C.data[1], C.size[1]);
         break;
     }
@@ -363,19 +680,32 @@ static void scroll(long dtop, int dleft) { C.top += dtop; C.left += dleft; refre
 void cmpview_close(void)
 {
     int i;
-    if (C.handle > 0) { wind_close(C.handle); wind_delete(C.handle); }
+    if (C.handle > 0) {
+        ask_save(0);
+        wind_close(C.handle); wind_delete(C.handle);
+    }
+    clear_undo();
     for (i = 0; i < 2; i++) { free(C.data[i]); free(C.line[i]); }
     free(C.rows);
+    while (C.pool) { char *next = *(char **)C.pool; free(C.pool); C.pool = next; }
     memset(&C, 0, sizeof C);
 }
 
-static int build_rows(void)
+static void close_window(void)
+{
+    if (!ask_save(1)) return;
+    cmpview_close();
+}
+
+static int build_rows(int show)
 {
     Line *a = C.line[0], *b = C.line[1];
     int na = C.nline[0], nb = C.nline[1], i = 0, j = 0, t, k1, k2, m, stop = 0;
+    free(C.rows);
+    C.nrows = C.same = C.changed = C.added = C.deleted = C.hunks = 0;
     C.rows = malloc(((long)na + nb + 1) * sizeof(Row));
     if (!C.rows) return 0;
-    progress_begin("Comparing lines...");
+    if (show) progress_begin("Comparing lines...");
     while (i < na || j < nb) {
         Row *w;
         if (i < na && j < nb && same_line(&a[i], &b[j])) {
@@ -392,9 +722,9 @@ static int build_rows(void)
         for (t = m; t < k2; t++) { w = &C.rows[C.nrows++]; w->a = -1; w->b = j + t; w->kind = 'a'; }
         C.changed += m; C.deleted += k1 - m; C.added += k2 - m;
         i += k1; j += k2;
-        if (!progress_update(0, i, na ? na : 1)) stop = 1;
+        if (show && !progress_update(0, i, na ? na : 1)) stop = 1;
     }
-    progress_end();
+    if (show) progress_end();
     return 1;
 }
 
@@ -408,12 +738,12 @@ void cmpview_open(const char *a, const char *b, char *x, long nx, char *y, long 
     C.data[0] = x; C.size[0] = nx; C.data[1] = y; C.size[1] = ny;
     C.cur = -1;
     C.bpr = 16;
-    for (k = 0; k < nx || k < ny; k++)
-        if (k >= nx || k >= ny || x[k] != y[k]) C.diffbytes++;
+    count_bytes();
+    for (k = 0; k < 2; k++) { line_style(k); file_stamp(k); }
     if (!binary_buf(x, nx) && !binary_buf(y, ny)) {
         C.line[0] = split_lines(x, nx, &C.nline[0]);
         C.line[1] = C.line[0] ? split_lines(y, ny, &C.nline[1]) : 0;
-        if (!C.line[1] || !build_rows()) {
+        if (!C.line[1] || !build_rows(1)) {
             free(C.line[0]); free(C.line[1]); C.line[0] = C.line[1] = 0;
             C.nline[0] = C.nline[1] = 0;
         }
@@ -456,8 +786,9 @@ int cmpview_event(short *msg)
     n = body_rows();
     switch (msg[0]) {
     case WM_REDRAW: r.g_x = msg[4]; r.g_y = msg[5]; r.g_w = msg[6]; r.g_h = msg[7]; redraw(&r); break;
-    case WM_TOPPED: wind_set(C.handle, WF_TOP, 0, 0, 0, 0); break;
-    case WM_CLOSED: cmpview_close(); break;
+    case WM_TOPPED: wind_set(C.handle, WF_TOP, 0, 0, 0, 0); check_changes(); break;
+    case 31: /* WM_ONTOP */ check_changes(); break;
+    case WM_CLOSED: close_window(); break;
     case WM_MOVED: case WM_SIZED:
         wind_set(C.handle, WF_CURRXYWH, msg[4], msg[5], msg[6] < 40 * cw ? 40 * cw : msg[6], msg[7] < 8 * ch ? 8 * ch : msg[7]);
         refresh();
@@ -507,7 +838,13 @@ int cmpview_key(short key, short kstate)
     else if (ascii == 'p' || ascii == 'P') action(B_PREV);
     else if (ascii == 'h' || ascii == 'H') action(B_HEX);
     else if (ascii == 'r' || ascii == 'R') action(B_REPORT);
-    else if (ascii == 27 || ascii == 'q' || ascii == 'Q' || scan == 0x61) cmpview_close();
+    else if (ascii == '>' || ascii == '.') action(B_TORIGHT);
+    else if (ascii == '<' || ascii == ',') action(B_TOLEFT);
+    else if (ascii == 'u' || ascii == 'U' || ascii == 26 || scan == 0x61) action(B_UNDO);
+    else if (ascii == 's' || ascii == 'S' || ascii == 19) action(B_SAVE);
+    else if (ascii == 'e' || ascii == 'E') action(B_EDIT);
+    else if (scan == 0x0f) { GRECT w; C.side ^= 1; wind_get(C.handle, WF_WORKXYWH, &w.g_x, &w.g_y, &w.g_w, &w.g_h); redraw(&w); }
+    else if (ascii == 27 || ascii == 'q' || ascii == 'Q') close_window();
     else return 0;
     return 1;
 }
@@ -530,13 +867,18 @@ int cmpview_click(short mx, short my)
     short x, mb, ks, w;
     if (!C.handle || wind_find(mx, my) != C.handle) return 0;
     areas(&bar, &head, &body, &pw);
+    if (my >= head.g_y) {               /* a click in a side makes it the one Edit works on */
+        int side = mx >= body.g_x + pw + cw / 2;
+        if (side != C.side) { C.side = side; redraw(&head); }
+        return 1;
+    }
     if (my < bar.g_y || my >= bar.g_y + bar.g_h) return 1;
-    for (i = 0, x = bar.g_x + cw / 2; i < B_COUNT; i++) {
-        w = (strlen(labels[i]) + 2) * cw;
+    for (i = 0; i < B_COUNT; i++) {
+        x = button_x(&bar, i, &w);
         if (mx >= x && mx <= x + w) { hit = i; break; }
-        x += w + cw;
     }
     if (hit < 0) return 1;
+    check_changes();
     {
         short p[4];
         p[0] = x + 1; p[1] = bar.g_y + 3; p[2] = x + w - 1; p[3] = bar.g_y + bar.g_h - 4;
