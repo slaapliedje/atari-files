@@ -1,0 +1,5 @@
+go C:\DOCS
+sel NOTES.TXT
+cmd Compare
+shot color
+quit

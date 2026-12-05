@@ -27,7 +27,8 @@
    Info, Find, Locate, Compare, Sync, filetypes and commands. Find also has
    drive buttons, date range and attributes; results sort, save as a list,
    and take new attributes or dates (covering what Find It offers). Tested on
-   TOS 1.04, TOS 2.06, FreeMiNT 1.19 + XaAES, MagiC 6.2 and MagiC 6.3.
+   TOS 1.04, 2.06, 3.06, 4.04, 5.00, FreeMiNT 1.19 + XaAES, MagiC 6.2 and
+   MagiC 6.3, in mono and colour.
 2. **Next.** AV protocol (VA_START) so desktops and viewers can open files,
    drag and drop between Files and the desktop, saving the lister paths,
    popup menus of filetype actions, searching inside archives.

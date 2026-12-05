@@ -15,8 +15,10 @@ p.add_argument('script')
 p.add_argument('--tos', default=os.environ.get('FILES_TOS', ''))
 p.add_argument('--machine', default='megaste')
 p.add_argument('--medium', action='store_true')
+p.add_argument('--monitor', default='mono', help='mono, rgb, vga, tv')
 p.add_argument('--memsize', default='4096')
 p.add_argument('--timeout', type=float, default=120)
+p.add_argument('--hatari-arg', action='append', default=[], help='extra Hatari option (repeatable), e.g. --hatari-arg=--cpulevel=4')
 p.add_argument('--keep', action='store_true', help="don't rebuild the drive")
 p.add_argument('--mint', default=os.environ.get('FILES_MINT', ''),
                help='unpacked FreeMiNT bootable snapshot (auto/, mint/): boots MiNT + XaAES, which runs Files')
@@ -93,8 +95,9 @@ args = ['hatari', '--confirm-quit', 'no', '--control-socket', sock_path, '--natf
         '--fast-forward', 'yes', '--sound', 'off', '--screenshot-dir', shots,
         '--gemdos-case', 'upper']
 args += ['--acsi', '0=' + disk] if disk else ['--harddrive', drive]
+for extra in a.hatari_arg: args += extra.split('=', 1) if extra.startswith('--') and '=' in extra else [extra]
 if not a.mint and not a.magic_rom and not a.magic_root: args += ['--auto', 'C:\\FILES.PRG']
-args += ['--monitor', 'rgb', '--tos-res', 'med'] if a.medium else ['--monitor', 'mono']
+args += ['--monitor', 'rgb', '--tos-res', 'med'] if a.medium else ['--monitor', a.monitor]
 proc = subprocess.Popen(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 srv.settimeout(20); ctl, _ = srv.accept()
 

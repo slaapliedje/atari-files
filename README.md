@@ -7,8 +7,9 @@ bank, placeholder commands, filetypes and TOML config.
 
 - Runs on plain **TOS** (1.04 and later, EmuTOS) in medium or high resolution,
   and uses long filenames, `Dxreaddir` and parallel launching under
-  **FreeMiNT/XaAES** and **MagiC**. Tested on TOS 1.04, TOS 2.06,
-  FreeMiNT 1.19 + XaAES, MagiC 6.2 and MagiC 6.3.
+  **FreeMiNT/XaAES** and **MagiC**. Tested on TOS 1.04 (Mega ST),
+  2.06 (Mega STE), 3.06 (TT), 4.04 and 5.00 (Falcon and TT), FreeMiNT 1.19
+  + XaAES, MagiC 6.2 and MagiC 6.3, in mono, ST medium and TT medium.
 - About 115 KB; fine on a 1 MB ST.
 
 ## Using it
