@@ -1,0 +1,6 @@
+;NeoDesk settings for the tests
+4.00
+640 400 16
+APPLIC2 0 0 `TGA` `UNUSED.PRG` `C:\BIN\`
+APPLIC2 16 0 `WP?,DOC` `NEOVIEW.PRG` `C:\BIN\`
+EXTENSN 10 `.PRG`

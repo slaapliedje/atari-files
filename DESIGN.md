@@ -22,9 +22,12 @@
   memory (`Mxalloc(…, MX_GLOBAL)`). Drops use `AV_DRAG_ON_WINDOW` for the
   desktop's own windows and background, GEM drag & drop pipes for everyone
   else's; Files receives GEM drag & drop too. Program assignments are read
-  from TeraDesk's `teradesk.inf` (and then opened with `AV_STARTPROG`, since
-  TeraDesk shows a file it has no program for in its own text window) and
-  from the TOS desktop's buffer (`shel_get`) or its INF file. Floppies and
+  from each desktop's own file, following its source code: TeraDesk
+  `teradesk.inf`, Thing `thing.inf` (`APPL` lines), NeoDesk `NEODESK?.INF`
+  (`APPLIC2`), MagiC's binary `APPLICAT.DAT`, and the TOS desktop's buffer
+  (`shel_get`) or INF file. When the matching desktop is running it opens the
+  file (`AV_STARTPROG`); Files never hands it a file with no assignment,
+  since TeraDesk would show it in its own text window. Floppies and
   drives that aren't there are never touched, so no "insert disk" alerts.
 - **Testing:** `make test` adds a script runner (`FILESTST.SCR`) and NatFeats
   output. `tests/run.py` boots Hatari headless with a fresh GEMDOS C: drive,
@@ -45,5 +48,7 @@
    desktop (AV) and other programs (GEM drag & drop), and receiving drops;
    VA_START. `FILES.CFG` is found next to the program even when a
    multitasking AES has changed the current folder.
-3. **Next.** Saving the lister paths, popup menus of filetype actions,
-   searching inside archives, Thing/Jinnee/MagxDesk assignment files.
+3. ✅ **v0.3** Thing, NeoDesk and MagxDesk (APPLICAT.DAT) assignments;
+   assignments to missing programs are skipped.
+4. **Next.** Saving the lister paths, popup menus of filetype actions,
+   searching inside archives, Jinnee's settings.

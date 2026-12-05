@@ -66,10 +66,21 @@ differ, with `^^` under each changed byte.
 
 Double-click or Return on a file uses, in order:
 1. a `[[filetype]]` in `FILES.CFG`;
-2. the program your **desktop** has for that file type: TeraDesk's
-   assignments (`teradesk.inf`; Files then asks TeraDesk to open it, so it
-   starts the program just as it would itself), or the TOS / EmuTOS desktop's
-   *Install Application* entries;
+2. the program your **desktop** has for that file type, read from its own
+   settings (the running desktop's first):
+
+   | Desktop | File | Looked for in |
+   |---|---|---|
+   | TeraDesk | `teradesk.inf` | `$HOME`, `/opt/GEM/teradesk`, `C:\TERADESK` |
+   | Thing | `thing.inf` (open masks, then view masks) | `$THINGDIR`, `$HOME\defaults\Thing.cnf`, `$HOME`, `C:\THING` |
+   | NeoDesk | `NEODESKH/M/L.INF` | `$NEOPATH`, `\NEODESK4`, `\NEODESK` |
+   | MagxDesk | `APPLICAT.DAT` (MagiC) | `\GEMSYS\GEMDESK` |
+   | TOS, EmuTOS | the desktop's own copy (`shel_get`), `NEWDESK.INF`, `DESKTOP.INF`, `EMUDESK.INF` | the boot drive |
+
+   When that desktop is running, Files asks it to open the file (TeraDesk,
+   Thing, MagxDesk), so it starts the program the way you set it up there.
+   An assignment to a program that isn't on the disk is skipped.
+   `desktop_inf` in `FILES.CFG` points at the file if it's somewhere else;
 3. **zView** for pictures (TGA, GIF, JPEG, PNG, BMP, TIFF, Degas, NEO, IMG,
    IFF, Tiny, Spectrum…). Files looks in the usual places (`C:\ZVIEW`,
    `X:\ZVIEW` on any partition, `\APPS`, `\GEMAPPS`, next to Files' own

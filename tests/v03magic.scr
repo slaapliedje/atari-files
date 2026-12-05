@@ -1,0 +1,7 @@
+# MagxDesk's APPLICAT.DAT (run with --put tests/fixtures/APPLICAT.DAT=GEMSYS\GEMDESK\APPLICAT.DAT)
+go C:\PICS
+echo -- MagiC: *.MOD -> C:\BIN\NEOVIEW.PRG
+open SONG.MOD
+echo -- MagiC: *.TGA -> D:\MMEDIA\...\MGIF_5.PRG is not there, so zView
+open TEST.TGA
+quit

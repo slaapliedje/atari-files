@@ -22,6 +22,7 @@
 
 short apid = -1;
 short av_server = -1;
+static char av_name[9];            /* the desktop's AES name, e.g. "DESKTOP " (TeraDesk) */
 int test_force_dd;                 /* tests: use GEM drag & drop even for the desktop's windows */
 
 /* Other programs read what we send, so it lives in global memory (MiNT, MagiC). */
@@ -66,7 +67,7 @@ static void aes_name(char *out, const char *in)
 
 void av_init(void)
 {
-    static const char *known[] = { "THING   ", "JINNEE  ", "MAGXDESK", "DESKTOP ", "GEMINI  ", "EASE    ", "AVSERVER", 0 };
+    static const char *known[] = { "THING   ", "JINNEE  ", "MAGXDESK", "DESKTOP ", "NEODESK ", "GEMINI  ", "EASE    ", "AVSERVER", 0 };
     const char *env;
     char name[9];
     int i;
@@ -76,8 +77,8 @@ void av_init(void)
     if ((long)gmem <= 0) { gmem = 0; return; }
     memcpy(gmem + GM_NAME, "FILES   ", 9);
     env = getenv("AVSERVER");
-    if (env && *env) { aes_name(name, env); av_server = appl_find(name); }
-    for (i = 0; av_server < 0 && known[i]; i++) av_server = appl_find(known[i]);
+    if (env && *env) { aes_name(name, env); if ((av_server = appl_find(name)) >= 0) scpy(av_name, name, 9); }
+    for (i = 0; av_server < 0 && known[i]; i++) if ((av_server = appl_find(known[i])) >= 0) scpy(av_name, known[i], 9);
     if (av_server == apid) av_server = -1;
     if (av_server >= 0) {
         short msg[8];
@@ -475,29 +476,6 @@ static int teradesk_lookup(const char *inf, const char *name, char *app)
     return found;
 }
 
-static int find_teradesk_inf(char *out)
-{
-    const char *home = getenv("HOME");
-    static const char *places[] = { "U:\\opt\\GEM\\teradesk\\teradesk.inf", "C:\\TERADESK\\TERADESK.INF", 0 };
-    int i;
-    if (cfg.desktop_inf && *cfg.desktop_inf) {
-        scpy(out, cfg.desktop_inf, MAXPATH);
-        return exists_quietly(out);
-    }
-    if (home && *home) {
-        char *q;
-        scpy(out, (*home == '/' || *home == '\\') ? "U:" : "", MAXPATH);
-        scat(out, home, MAXPATH);
-        for (q = out; *q; q++) if (*q == '/') *q = '\\';
-        path_fix(out);
-        scat(out, "teradesk.inf", MAXPATH);
-        if (exists_quietly(out)) return 1;
-    }
-    for (i = 0; places[i]; i++) if (exists_quietly(places[i])) { scpy(out, places[i], MAXPATH); return 1; }
-    path_join(out, app_dir, "TERADESK.INF");
-    return exists_quietly(out);
-}
-
 /* TOS / EmuTOS desktop: "#G 03 FF 000 C:\ZVIEW\ZVIEW.APP@ *.TGA@ @" (installed applications). */
 static int tos_line(const char *line, const char *name, char *app)
 {
@@ -564,18 +542,290 @@ static int tos_desktop_app(const char *name, char *app)
     return found;
 }
 
+/* thing.inf: APPL "title" C:\PATH\APP.PRG "parm" 0 "*.TGA,*.GIF" "view masks" "print masks" ...
+   Strings are in double quotes with @NN for special characters; paths with
+   spaces are in 'single quotes'. */
+static const char *thing_token(const char *p, char *out, int size)
+{
+    int n = 0;
+    while (*p == ' ') p++;
+    if (*p == '"') {
+        for (p++; *p && *p != '"'; p++) {
+            char c = *p;
+            if (c == '@' && p[1] >= '0' && p[1] <= '9' && p[2] >= '0' && p[2] <= '9') { c = (p[1] - '0') * 10 + p[2] - '0'; p += 2; }
+            if (n < size - 1) out[n++] = c;
+        }
+        if (*p) p++;
+    } else if (*p == '\'') {
+        for (p++; *p; p++) {
+            if (*p == '\'') { if (p[1] == '\'') p++; else { p++; break; } }
+            if (n < size - 1) out[n++] = *p;
+        }
+    } else while (*p && *p != ' ' && *p != '\r' && *p != '\n') { if (n < size - 1) out[n++] = *p; p++; }
+    out[n] = 0;
+    return p;
+}
+
+/* A desktop's mask list: "*" or "*.*" alone means "anything", which isn't an
+   assignment for this type. */
+static int masks_match(const char *masks, const char *name)
+{
+    char one[64];
+    const char *p = masks;
+    while (*p) {
+        int n = 0;
+        while (*p == ',' || *p == ';' || *p == ' ') p++;
+        while (*p && *p != ',' && *p != ';' && n < 63) one[n++] = *p++;
+        one[n] = 0;
+        if (n && strcmp(one, "*") && strcmp(one, "*.*") && glob_match(one, name)) return 1;
+    }
+    return 0;
+}
+
+static int thing_lookup(const char *inf, const char *name, char *app)
+{
+    long len;
+    char *buf = read_text(inf, &len), *p, title[80], prog[MAXPATH], parm[MAXPATH], num[8], open_[MAXPATH], view[MAXPATH], *view_app;
+    int found = 0;
+    if (!buf) return 0;
+    view_app = malloc(MAXPATH);
+    if (view_app) view_app[0] = 0;
+    for (p = buf; *p && !found; ) {
+        if (!strncmp(p, "APPL ", 5)) {
+            const char *q = p + 5;
+            q = thing_token(q, title, sizeof title);
+            q = thing_token(q, prog, sizeof prog);
+            q = thing_token(q, parm, sizeof parm);
+            q = thing_token(q, num, sizeof num);
+            q = thing_token(q, open_, sizeof open_);
+            thing_token(q, view, sizeof view);
+            if (masks_match(open_, name)) { scpy(app, prog, MAXPATH); found = 1; }
+            else if (view_app && !*view_app && masks_match(view, name)) scpy(view_app, prog, MAXPATH);
+        }
+        while (*p && *p != '\n') p++;
+        if (*p) p++;
+    }
+    if (!found && view_app && *view_app) { scpy(app, view_app, MAXPATH); found = 1; }  /* a viewer will do */
+    free(view_app);
+    free(buf);
+    return found;
+}
+
+/* NEODESK?.INF: APPLIC2 type flags `TGA,GI?` `ZVIEW.APP` `C:\ZVIEW\` (extensions without the dot). */
+static int neodesk_lookup(const char *inf, const char *name, char *app)
+{
+    long len;
+    char *buf = read_text(inf, &len), *p, field[3][MAXPATH];
+    const char *dot = strrchr(name, '.');
+    int found = 0;
+    if (!buf) return 0;
+    if (!dot || dot == name) { free(buf); return 0; }
+    for (p = buf; *p && !found; ) {
+        if (!strncmp(p, "APPLIC2 ", 8) && atoi(p + 8) != 0) {      /* type 0: unused slot */
+            const char *q = p + 8;
+            int i;
+            for (i = 0; i < 3; i++) {
+                const char *open_ = strchr(q, '`'), *close_;
+                int n;
+                if (!open_ || !(close_ = strchr(open_ + 1, '`'))) break;
+                n = close_ - open_ - 1; if (n >= MAXPATH) n = MAXPATH - 1;
+                memcpy(field[i], open_ + 1, n); field[i][n] = 0;
+                q = close_ + 1;
+            }
+            if (i == 3 && masks_match(field[0], dot + 1)) {
+                scpy(app, field[2], MAXPATH);
+                if (*app && app[strlen(app) - 1] != '\\') scat(app, "\\", MAXPATH);
+                scat(app, field[1], MAXPATH);
+                found = 1;
+            }
+        }
+        while (*p && *p != '\n') p++;
+        if (*p) p++;
+    }
+    free(buf);
+    return found;
+}
+
+/* MagiC's APPLICAT.DAT (written by APPLICAT for MagxDesk): a header 'AnKr', a table of
+   programs (name, path or -1) and a table of document types pointing at them.
+   Programs without a path are known by name only. */
+static unsigned long be32(const unsigned char *p) { return ((unsigned long)p[0] << 24) | ((unsigned long)p[1] << 16) | (p[2] << 8) | p[3]; }
+
+static int magic_lookup(const char *dat, const char *name, char *app)
+{
+    long len, nap, pap, nda, pda, i;
+    unsigned char *d;
+    long fh = Fopen(dat, 0);
+    int found = 0;
+    if (fh < 0) return 0;
+    len = Fseek(0, fh, 2);
+    Fseek(0, fh, 0);
+    if (len < 48 || len > 300000L || !(d = malloc(len + 1))) { Fclose(fh); return 0; }
+    if (Fread(fh, len, d) != len) { Fclose(fh); free(d); return 0; }
+    Fclose(fh);
+    d[len] = 0;
+    nap = be32(d + 8); pap = be32(d + 12); nda = be32(d + 16); pda = be32(d + 20);
+    if (memcmp(d, "AnKr", 4) || pap + nap * 18 > len || pda + nda * 12 > len) { free(d); return 0; }
+    for (i = 0; i < nda && !found; i++) {
+        unsigned char *e = d + pda + i * 12;
+        long dname = be32(e), ap = be32(e + 4);
+        if (ap < 0 || ap >= nap || dname < 0 || dname >= len) continue;
+        if (glob_match((char *)d + dname, name)) {
+            unsigned char *a = d + pap + ap * 18;
+            long aname = be32(a), apath = be32(a + 4);
+            if (apath >= 0 && apath < len && d[apath]) scpy(app, (char *)d + apath, MAXPATH);
+            else if (aname >= 0 && aname < len) { scpy(app, (char *)d + aname, MAXPATH); scat(app, ".APP", MAXPATH); }  /* name only */
+            found = 1;
+        }
+    }
+    free(d);
+    return found;
+}
+
+enum { D_TERADESK, D_THING, D_NEODESK, D_MAGXDESK, D_TOS, D_COUNT };
+static const char *desk_names[] = { "TERADESK", "THING", "NEODESK", "MAGXDESK", "DESKTOP" };
+static const char *desk_aes[] = { "DESKTOP ", "THING   ", "NEODESK ", "MAGXDESK", 0 };
+
+/* "$VAR" as an X:\ path ending in \ ("/root" -> "U:\root\"); 0 if unset. */
+static int env_dir(const char *var, char *out)
+{
+    const char *v = getenv(var);
+    char *q;
+    if (!v || !*v) return 0;
+    scpy(out, (*v == '/' || *v == '\\') ? "U:" : "", MAXPATH);
+    scat(out, v, MAXPATH);
+    for (q = out; *q; q++) if (*q == '/') *q = '\\';
+    path_fix(out);
+    return 1;
+}
+
+static int first_existing(char *out, const char **dirs, int ndirs, const char **files)
+{
+    int i, j;
+    for (i = 0; i < ndirs; i++) {
+        if (!dirs[i] || !*dirs[i]) continue;
+        for (j = 0; files[j]; j++) {
+            path_join(out, dirs[i], files[j]);
+            if (exists_quietly(out)) return 1;
+        }
+    }
+    return 0;
+}
+
+/* Where each desktop keeps its assignments (see its source: TeraDesk main.c,
+   Thing MAIN.C, NeoDesk NEODESK1.C, MagxDesk DEFAULTS.C). */
+static int find_desk_file(int which, char *out)
+{
+    char home[MAXPATH], extra[MAXPATH], boot[4] = "C:\\";
+    const char *dirs[8];
+    int n = 0;
+    home[0] = extra[0] = 0;
+    boot[0] = 'A' + (char)Supexec(boot_drive);
+    if (boot[0] < 'C') boot[0] = 'C';
+    switch (which) {
+    case D_TERADESK: {
+        static const char *f[] = { "teradesk.inf", 0 };
+        if (env_dir("HOME", home)) dirs[n++] = home;
+        dirs[n++] = "U:\\opt\\GEM\\teradesk\\"; dirs[n++] = "C:\\TERADESK\\"; dirs[n++] = app_dir;
+        return first_existing(out, dirs, n, f);
+    }
+    case D_THING: {
+        static const char *f[] = { "thing.inf", 0 };
+        if (env_dir("THINGDIR", extra)) dirs[n++] = extra;
+        if (env_dir("HOME", home)) {
+            static char cnf[MAXPATH];
+            path_join(cnf, home, "defaults\\Thing.cnf\\");
+            dirs[n++] = cnf;
+            dirs[n++] = home;
+        }
+        dirs[n++] = "C:\\THING\\"; dirs[n++] = "C:\\GEMSYS\\THING\\"; dirs[n++] = "U:\\opt\\GEM\\thing\\";
+        return first_existing(out, dirs, n, f);
+    }
+    case D_NEODESK: {
+        static const char *hi[] = { "NEODESKH.INF", "NEODESKM.INF", "NEODESKL.INF", 0 };
+        static const char *lo[] = { "NEODESKM.INF", "NEODESKL.INF", "NEODESKH.INF", 0 };
+        static char d1[MAXPATH], d2[MAXPATH];
+        if (env_dir("NEOPATH", extra)) dirs[n++] = extra;
+        path_join(d1, boot, "NEODESK4\\"); path_join(d2, boot, "NEODESK\\");
+        dirs[n++] = d1; dirs[n++] = d2; dirs[n++] = "C:\\NEODESK4\\"; dirs[n++] = "C:\\NEODESK\\";
+        return first_existing(out, dirs, n, scr_h >= 400 ? hi : lo);
+    }
+    case D_MAGXDESK: {
+        static const char *f[] = { "APPLICAT.DAT", 0 };
+        static char d1[MAXPATH];
+        if (!has_magic) return 0;
+        path_join(d1, boot, "GEMSYS\\GEMDESK\\");
+        dirs[n++] = d1; dirs[n++] = "C:\\GEMSYS\\GEMDESK\\";
+        return first_existing(out, dirs, n, f);
+    }
+    }
+    return 0;
+}
+
+/* An assignment to a program that isn't there (another machine's D:\..., a
+   removed program) doesn't count: the next desktop file or zView gets a go. */
+static int usable(const char *app)
+{
+    if (!strchr(app, '\\') || exists_quietly(app)) return 1;
+    log_("NOT THERE", app);
+    return 0;
+}
+
+static int desk_lookup(int which, const char *file, const char *name, char *app)
+{
+    int r = 0;
+    switch (which) {
+    case D_TERADESK: r = teradesk_lookup(file, name, app); break;
+    case D_THING: r = thing_lookup(file, name, app); break;
+    case D_NEODESK: r = neodesk_lookup(file, name, app); break;
+    case D_MAGXDESK: r = magic_lookup(file, name, app); break;
+    }
+    return r && usable(app);
+}
+
+/* desktop_inf names a file; which desktop's it is goes by its name. */
+static int desk_kind(const char *file)
+{
+    const char *b = path_base(file);
+    if (!istrcmp_prefix(b, "teradesk")) return D_TERADESK;
+    if (!istrcmp_prefix(b, "thing")) return D_THING;
+    if (!istrcmp_prefix(b, "neodesk")) return D_NEODESK;
+    if (!istrcmp_prefix(b, "applicat")) return D_MAGXDESK;
+    return D_TOS;
+}
+
 int desktop_app_for(const char *path, char *app, int *via_av)
 {
-    char inf[MAXPATH];
+    char file[MAXPATH];
     const char *name = path_base(path);
+    int order[D_COUNT], n = 0, i, running = -1;
     *via_av = 0;
-    if (find_teradesk_inf(inf) && teradesk_lookup(inf, name, app)) {
-        *via_av = av_server >= 0;          /* TeraDesk runs it the way you set it up there */
-        log_("TERADESK APP", app);
-        return 1;
+    if (cfg.desktop_inf && *cfg.desktop_inf) {     /* you said where */
+        int k = desk_kind(cfg.desktop_inf);
+        int ok = k == D_TOS ? 0 : exists_quietly(cfg.desktop_inf) && desk_lookup(k, cfg.desktop_inf, name, app);
+        if (k == D_TOS && exists_quietly(cfg.desktop_inf)) {
+            long len; char *t = read_text(cfg.desktop_inf, &len);
+            if (t) { ok = tos_lookup(t, name, app) && usable(app); free(t); }
+        }
+        if (ok) { running = k; goto found; }
     }
-    if (tos_desktop_app(name, app)) { log_("DESKTOP APP", app); return 1; }
+    /* The running desktop's file first, then any other desktop's that's there. */
+    for (i = 0; i < D_TOS; i++) if (av_server >= 0 && !strcmp(av_name, desk_aes[i])) order[n++] = i;
+    for (i = 0; i < D_TOS; i++) if (!n || order[0] != i) order[n++] = i;
+    for (i = 0; i < n; i++)
+        if (find_desk_file(order[i], file) && desk_lookup(order[i], file, name, app)) { running = order[i]; goto found; }
+    if (tos_desktop_app(name, app) && usable(app)) { running = D_TOS; goto found; }
     return 0;
+found:
+    /* That desktop is running and takes AV_STARTPROG: it starts the program the way
+       you set it up there (TeraDesk, Thing, MagxDesk). */
+    *via_av = av_server >= 0 && running < D_TOS && running != D_NEODESK && !strcmp(av_name, desk_aes[running]);
+    {
+        char t[MAXPATH + 16];
+        scpy(t, desk_names[running], sizeof t); scat(t, " APP", sizeof t);
+        log_(t, app);
+    }
+    return 1;
 }
 
 /* ---- pictures: zView, unless you set picture_viewer ---- */
@@ -705,9 +955,12 @@ void open_file(const char *path)
     const char *buttons[5];
     int via_av, n = 0, choice, b_text, b_hex, b_desk = -1, b_pick;
     if (desktop_app_for(path, app, &via_av)) {
+        char arg[MAXPATH];
         if (via_av && av_start_program(path, 0)) return;
-        launch_with(app, path);
-        return;
+        quote_arg(arg, path);
+        if (va_start_running(app, arg)) return;
+        if (strchr(app, '\\')) { run_program(app, arg, RUN_NORMAL); return; }
+        /* known by name only (MagiC) and not running: carry on below */
     }
     if (glob_any(pictures, path_base(path))) {
         if (multitask && appl_find("ZVIEW   ") >= 0) { launch_with("ZVIEW.APP", path); return; }

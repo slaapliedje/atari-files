@@ -1,0 +1,14 @@
+# Desktop assignment files: Thing (C:\THING\thing.inf), NeoDesk (C:\NEODESK4\NEODESKH.INF)
+# run with --put tests/fixtures/thing.inf=THING\thing.inf --put tests/fixtures/NEODESKH.INF=NEODESK4\NEODESKH.INF
+go C:\PICS
+echo -- Thing: *.IFF to open, *.PCX to view
+open SCAN.IFF
+open PHOTO.PCX
+echo -- NeoDesk: WP?
+open LETTER.WPD
+echo -- TGA: NeoDesk's unused slot doesn't count, so zView
+open TEST.TGA
+echo -- Thing's '*' program doesn't claim everything: asked
+choice 4
+open DATA.XYZ
+quit

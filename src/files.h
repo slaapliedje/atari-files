@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VERSION "0.2"
+#define VERSION "0.3"
 #define MAXPATH 256
 #define MAXNAME 128
 

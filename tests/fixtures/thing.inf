@@ -1,0 +1,3 @@
+# Thing settings for the tests (only APPL lines matter to Files)
+APPL "Viewer" C:\BIN\VIEWER.PRG "" 0 "*.IFF,*.LBM" "*.PCX" "" 0 1 0 0 0 0 0 0 0 0 0
+APPL "Any@32file" C:\BIN\NEOVIEW.PRG "" 0 "*" "" "" 0 1 0 0 0 0 0 0 0 0 0
