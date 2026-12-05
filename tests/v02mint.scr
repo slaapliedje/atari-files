@@ -1,0 +1,35 @@
+# Files 0.2 under FreeMiNT + XaAES with TeraDesk as the desktop (AV server)
+wait 40
+winsize 300 19 340 280
+echo -- drop a file on TeraDesk's C: icon
+go C:\CMP
+sel SAME.TXT
+drop 195 35 0
+wait 30
+shot dropdrive
+host hatari-event keypress 28
+wait 60
+shot dropdrive2
+exists C:\SAME.TXT
+echo -- drop into a TeraDesk folder window (AV)
+avopen C:\OUT\
+wait 60
+shot avwindow
+cmd None
+sel A.TXT
+dropwin
+wait 60
+shot dropwin
+host hatari-event keypress 28
+wait 60
+exists C:\OUT\A.TXT
+echo -- the same with GEM drag and drop
+cmd None
+sel B.TXT
+dropwindd
+wait 60
+shot dropwindd
+host hatari-event keypress 28
+wait 60
+exists C:\OUT\B.TXT
+quit

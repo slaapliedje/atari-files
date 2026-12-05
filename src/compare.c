@@ -11,17 +11,25 @@ static int compare_times(Entry *a, Entry *b)
     return d > 0 ? 1 : -1;
 }
 
+static int files_chosen(char a[MAXPATH], char b[MAXPATH]);
+
 void compare_listers(void)
 {
     Lister *s = SRC, *d = DST;
+    {   /* files selected to compare: compare those instead */
+        char a[MAXPATH], b[MAXPATH];
+        if (files_chosen(a, b)) { compare_files(); return; }
+    }
     int i, nnew = 0, nnewer = 0, ndiff = 0, only_dest = 0;
     char msg[160], num[12];
     if (s->mode != L_DIR || d->mode != L_DIR) { alertf(1, "[ OK ]", "Compare needs a folder|in both listers."); return; }
-    for (i = 0; i < d->n; i++) { d->e[i].mark = MARK_NEW; d->e[i].sel = 0; }
+    for (i = 0; i < d->n; i++) { d->e[i].mark = d->e[i].up ? MARK_NONE : MARK_NEW; d->e[i].sel = 0; }
     for (i = 0; i < s->n; i++) {
         Entry *a = &s->e[i];
-        int j = lister_find(d, ename(s, a));
+        int j;
         a->sel = 0;
+        if (a->up) continue;
+        j = lister_find(d, ename(s, a));
         if (j < 0) { a->mark = MARK_NEW; a->sel = 1; nnew++; continue; }
         if ((a->attr & FA_DIR) || (d->e[j].attr & FA_DIR)) { a->mark = d->e[j].mark = MARK_SAME; continue; }
         switch (compare_times(a, &d->e[j])) {
@@ -192,4 +200,266 @@ void sync_folders(void)
 #ifdef FILES_TEST
     nf_print(failed ? "SYNC STOPPED" : "SYNC DONE");
 #endif
+}
+
+/* ---- comparing two files ---- */
+
+/* The one file a lister offers: its only selected file, else the cursor's. */
+static int lister_file(Lister *l, char *out, int selected_only)
+{
+    int i, n = 0, found = -1;
+    for (i = 0; i < l->n; i++) if (l->e[i].sel) { n++; found = i; }
+    if (n > 1) return 0;
+    if (!n) {
+        if (selected_only || l->cursor >= l->n) return 0;
+        found = l->cursor;
+    }
+    if (l->e[found].attr & FA_DIR) return 0;
+    lister_full_path(l, &l->e[found], out);
+    return 1;
+}
+
+static int selected_files(Lister *l, char out[2][MAXPATH])
+{
+    int i, n = 0;
+    for (i = 0; i < l->n; i++) {
+        if (!l->e[i].sel) continue;
+        if ((l->e[i].attr & FA_DIR) || n == 2) return 0;
+        lister_full_path(l, &l->e[i], out[n++]);
+    }
+    return n;
+}
+
+/* Compare picks files over folders when you've selected files to compare. */
+static int files_chosen(char a[MAXPATH], char b[MAXPATH])
+{
+    char two[2][MAXPATH];
+    if (selected_files(SRC, two) == 2) { scpy(a, two[0], MAXPATH); scpy(b, two[1], MAXPATH); return 1; }
+    if (lister_file(SRC, a, 1) && lister_file(DST, b, 1)) return 1;
+    return 0;
+}
+
+static char *load_file(const char *path, long *len)
+{
+    long fh = Fopen(path, 0), n;
+    char *buf;
+    if (fh < 0) return 0;
+    *len = Fseek(0, fh, 2);
+    Fseek(0, fh, 0);
+    buf = malloc(*len + 1);
+    if (!buf) { Fclose(fh); return 0; }
+    n = Fread(fh, *len, buf);
+    Fclose(fh);
+    if (n != *len) { free(buf); return 0; }
+    buf[*len] = 0;
+    return buf;
+}
+
+typedef struct { char *s; int len; unsigned long hash; } Line;
+
+static Line *split_lines(char *buf, long len, int *count)
+{
+    int n = 0, cap = 256;
+    long i = 0;
+    Line *l = malloc(cap * sizeof(Line));
+    while (l && i < len) {
+        long start = i;
+        unsigned long h = 5381;
+        while (i < len && buf[i] != '\n') i++;
+        if (n == cap) { Line *g = realloc(l, (cap *= 2) * sizeof(Line)); if (!g) { free(l); return 0; } l = g; }
+        l[n].s = buf + start;
+        l[n].len = i - start;
+        if (l[n].len && buf[i - 1] == '\r') l[n].len--;   /* CRLF or LF: the same line */
+        { int k; for (k = 0; k < l[n].len; k++) h = h * 33 + (unsigned char)l[n].s[k]; }
+        l[n].hash = h;
+        n++;
+        i++;
+    }
+    *count = n;
+    return l;
+}
+
+static int same_line(Line *a, Line *b) { return a->hash == b->hash && a->len == b->len && !memcmp(a->s, b->s, a->len); }
+
+static long out_fh;
+static void ltoa_(long v, char *out)
+{
+    char t[12]; int n = 0, i = 0;
+    do { t[n++] = '0' + v % 10; v /= 10; } while (v);
+    while (n) out[i++] = t[--n];
+    out[i] = 0;
+}
+static void put(const char *s) { Fwrite(out_fh, strlen(s), s); }
+static void put_range(int from, int count)
+{
+    char num[12];
+    ltoa_(from + 1, num); put(num);
+    if (count > 1) { put(","); ltoa_(from + count, num); put(num); }
+}
+static void put_lines(const char *mark, Line *l, int from, int count)
+{
+    int i;
+    for (i = 0; i < count; i++) { put(mark); Fwrite(out_fh, l[from + i].len, l[from + i].s); put("\r\n"); }
+}
+
+/* Lines as a diff in the usual "12,13c12" form. Resyncs on the nearest point where
+   two lines in a row agree again, looking up to LOOK lines ahead in each file. */
+#define LOOK 300
+static int diff_lines(Line *a, int na, Line *b, int nb)
+{
+    int i = 0, j = 0, hunks = 0;
+    while (i < na || j < nb) {
+        int d, k1 = -1, k2 = -1;
+        if (i < na && j < nb && same_line(&a[i], &b[j])) { i++; j++; continue; }
+        for (d = 1; d <= 2 * LOOK && k1 < 0; d++) {
+            int x;
+            for (x = 0; x <= d; x++) {
+                int y = d - x;
+                if (x > LOOK || y > LOOK) continue;
+                if (i + x > na || j + y > nb) continue;
+                if (i + x == na && j + y == nb) { k1 = x; k2 = y; break; }
+                if (i + x < na && j + y < nb && same_line(&a[i + x], &b[j + y]) &&
+                    (i + x + 1 >= na || j + y + 1 >= nb || same_line(&a[i + x + 1], &b[j + y + 1]))) { k1 = x; k2 = y; break; }
+            }
+        }
+        if (k1 < 0) { k1 = na - i; k2 = nb - j; }   /* nothing lines up again */
+        hunks++;
+        if (k1 && k2) { put_range(i, k1); put("c"); put_range(j, k2); }
+        else if (k1) { put_range(i, k1); put("d"); put_range(j - 1 < 0 ? 0 : j - 1, 1); }
+        else { put_range(i - 1 < 0 ? 0 : i - 1, 1); put("a"); put_range(j, k2); }
+        put("\r\n");
+        put_lines("< ", a, i, k1);
+        if (k1 && k2) put("---\r\n");
+        put_lines("> ", b, j, k2);
+        i += k1; j += k2;
+        if (!progress_update(0, i, na ? na : 1)) break;
+    }
+    return hunks;
+}
+
+static int binary_buf(const char *buf, long len)
+{
+    long i, odd = 0, n = len < 4096 ? len : 4096;
+    for (i = 0; i < n; i++) {
+        unsigned char c = buf[i];
+        if (c == 0) return 1;
+        if (c < 32 && c != 9 && c != 10 && c != 13 && c != 12 && c != 26 && c != 27) odd++;
+    }
+    return odd * 10 > n;
+}
+
+/* One 16-byte row as three lines: the first file, the second, and ^^ under the differences. */
+static void hex_side(long off, const char *x, long nx, const char *y, long ny, int first)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    char line[90];
+    int i, p = 0;
+    for (i = 0; i < 9; i++) line[p++] = ' ';
+    if (first) { p = 0; for (i = 7; i >= 0; i--) line[p++] = hex[(off >> (i * 4)) & 15]; line[p++] = ' '; }
+    line[p++] = first ? '<' : '>'; line[p++] = ' ';
+    for (i = 0; i < 16; i++) {
+        if (off + i < nx) { line[p++] = hex[(x[off + i] >> 4) & 15]; line[p++] = hex[x[off + i] & 15]; }
+        else { line[p++] = ' '; line[p++] = ' '; }
+        line[p++] = ' ';
+    }
+    line[p++] = ' ';
+    for (i = 0; i < 16 && off + i < nx; i++) { unsigned char c = x[off + i]; line[p++] = c >= 32 && c < 127 ? c : '.'; }
+    line[p] = 0;
+    put(line); put("\r\n");
+    if (!first) {
+        p = 0;
+        for (i = 0; i < 11; i++) line[p++] = ' ';
+        for (i = 0; i < 16; i++) {
+            int d = (off + i < nx) != (off + i < ny) || (off + i < nx && x[off + i] != y[off + i]);
+            line[p++] = d ? '^' : ' '; line[p++] = d ? '^' : ' '; line[p++] = ' ';
+        }
+        while (p && line[p - 1] == ' ') p--;
+        line[p] = 0;
+        put(line); put("\r\n");
+    }
+}
+
+static void hex_row(long off, const char *a, long na, const char *b, long nb)
+{
+    hex_side(off, a, na, b, nb, 1);
+    hex_side(off, b, nb, a, na, 0);
+}
+
+void compare_files(void)
+{
+    char a[MAXPATH], b[MAXPATH], report[MAXPATH], num[16], num2[16], summary[200];
+    char *x, *y;
+    long nx, ny, i, first = -1, diffs = 0;
+    if (!files_chosen(a, b)) {
+        /* the SOURCE file against DEST's file of the same name, or DEST's cursor file */
+        int j;
+        if (!lister_file(SRC, a, 0)) { alertf(1, "[ OK ]", "Select two files in SOURCE,|or one in each lister."); return; }
+        j = DST->mode == L_DIR ? lister_find(DST, path_base(a)) : -1;
+        if (j >= 0 && !(DST->e[j].attr & FA_DIR)) lister_full_path(DST, &DST->e[j], b);
+        else if (!lister_file(DST, b, 0)) { alertf(1, "[ OK ]", "Select two files in SOURCE,|or one in each lister."); return; }
+    }
+    if (!istrcmp(a, b)) { alertf(1, "[ OK ]", "That's the same file twice."); return; }
+    graf_mouse(BUSYBEE, 0);
+    x = load_file(a, &nx);
+    y = x ? load_file(b, &ny) : 0;
+    graf_mouse(ARROW, 0);
+    if (!x || !y) { free(x); alertf(1, "[ OK ]", "Can't read|%s|(or not enough memory)", x ? b : a); return; }
+    for (i = 0; i < nx && i < ny; i++) if (x[i] != y[i]) { if (first < 0) first = i; diffs++; }
+    if (first < 0 && nx != ny) first = nx < ny ? nx : ny;
+    if (first < 0) {
+        fmt_long(num, nx);
+        scpy(summary, "IDENTICAL ", sizeof summary); scat(summary, num, sizeof summary);
+#ifdef FILES_TEST
+        nf_print(summary);
+#endif
+        alertf(1, "[ OK ]", "The files are identical.|%s|%s|(%s bytes)", path_base(a), path_base(b), num);
+        free(x); free(y);
+        return;
+    }
+    path_join(report, app_dir, "FILESCMP.TXT");
+    out_fh = Fcreate(report, 0);
+    if (out_fh < 0) { alertf(1, "[ OK ]", "Can't create|%s", report); free(x); free(y); return; }
+    put("Comparing\r\n< "); put(a); put("\r\n> "); put(b); put("\r\n\r\n");
+    if (!binary_buf(x, nx) && !binary_buf(y, ny)) {
+        int la, lb, hunks;
+        Line *pa = split_lines(x, nx, &la), *pb = pa ? split_lines(y, ny, &lb) : 0;
+        if (!pa || !pb) { free(pa); put("Not enough memory to compare lines.\r\n"); hunks = -1; }
+        else {
+            progress_begin("Comparing lines...");
+            hunks = diff_lines(pa, la, pb, lb);
+            progress_end();
+            free(pa); free(pb);
+        }
+        fmt_long(num, hunks);
+        scpy(summary, "TEXT ", sizeof summary); scat(summary, num, sizeof summary); scat(summary, " differences", sizeof summary);
+        if (hunks == 0) put("Only line endings differ (CR LF / LF).\r\n");
+    } else {
+        int rows = 0;
+        long row;
+        fmt_long(num, nx); fmt_long(num2, ny);
+        put("Sizes: "); put(num); put(" / "); put(num2); put(" bytes\r\n");
+        fmt_long(num, diffs); put(num); put(" bytes differ");
+        fmt_long(num, first); put(", the first at offset "); put(num);
+        { static const char hx[] = "0123456789ABCDEF"; char h[12]; int k, q = 0; h[q++] = ' '; h[q++] = '(';
+          h[q++] = '$'; for (k = 7; k >= 0; k--) h[q++] = hx[(first >> (k * 4)) & 15]; h[q++] = ')'; h[q] = 0; put(h); }
+        put("\r\n\r\n");
+        put("Offset   < first file, > second file, ^^ where they differ\r\n");
+        for (row = first & ~15L; row < (nx > ny ? nx : ny) && rows < 400; row += 16) {
+            long k, show = 0;
+            for (k = row; k < row + 16; k++) if ((k < nx) != (k < ny) || (k < nx && x[k] != y[k])) show = 1;
+            if (!show) continue;
+            hex_row(row, x, nx, y, ny);
+            rows++;
+        }
+        if (rows == 400) put("... (more differences not shown)\r\n");
+        fmt_long(num, diffs);
+        scpy(summary, "BINARY ", sizeof summary); scat(summary, num, sizeof summary);
+        fmt_long(num, first); scat(summary, " first ", sizeof summary); scat(summary, num, sizeof summary);
+    }
+    Fclose(out_fh);
+    free(x); free(y);
+#ifdef FILES_TEST
+    nf_print(summary);
+#endif
+    viewer_open(report, 0);
 }

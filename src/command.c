@@ -21,7 +21,7 @@ int selected_paths(char ***out)
         *out = paths;
         return 1;
     }
-    if (!count && l->cursor < l->n) count = 1;
+    if (!count && l->cursor < l->n && !l->e[l->cursor].up) count = 1;
     paths = malloc((count + 1) * sizeof(char *));
     for (i = 0; i < l->n && n < count; i++) {
         if (l->e[i].sel || (!lister_count_sel(l, 0) && i == l->cursor)) {
@@ -165,13 +165,14 @@ static int builtin(const char *name, const char *arg)
     else if (!istrcmp(name, "find")) find_files();
     else if (!istrcmp(name, "locate")) locate();
     else if (!istrcmp(name, "compare")) compare_listers();
+    else if (!istrcmp(name, "comparefiles")) compare_files();
     else if (!istrcmp(name, "sync")) sync_folders();
     else if (!istrcmp(name, "select") || !istrcmp(name, "deselect")) {
         lister_select_glob(l, *arg ? arg : "*", !istrcmp(name, "select"));
         redraw_lister(l); redraw_status();
     } else if (!istrcmp(name, "all") || !istrcmp(name, "none") || !istrcmp(name, "invert")) {
         int i;
-        for (i = 0; i < l->n; i++)
+        for (i = 0; i < l->n; i++) if (!l->e[i].up)
             l->e[i].sel = !istrcmp(name, "all") ? 1 : !istrcmp(name, "none") ? 0 : !l->e[i].sel;
         redraw_lister(l); redraw_status();
     } else if (!istrcmp(name, "parent")) lister_parent(l);
@@ -208,7 +209,7 @@ static int builtin(const char *name, const char *arg)
 static int is_builtin_name(const char *word)
 {
     static const char *names[] = { "copy", "copyas", "move", "moveas", "delete", "rename", "makedir",
-        "read", "hex", "edit", "run", "info", "find", "locate", "compare", "sync", "select", "deselect",
+        "read", "hex", "edit", "run", "info", "find", "locate", "compare", "comparefiles", "sync", "select", "deselect",
         "all", "none", "invert", "parent", "root", "drives", "swap", "samedir", "refresh", "go", "reload", "quit",
         "sort", "savelist", "attrib", "touch", 0 };
     int i;
@@ -258,7 +259,7 @@ void run_builtin_or_program(const char *full, int run, Lister *l, int row)
     (void)l; (void)row;
     only_path = full;
     if (t && t->open && *t->open) run_command(t->open, run);
-    else viewer_open(full, 0);   /* nothing claims it: read it */
+    else open_file(full);        /* the desktop's program, zView, the viewer, or ask */
     only_path = 0;
 }
 

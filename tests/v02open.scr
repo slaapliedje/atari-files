@@ -1,0 +1,9 @@
+# Opening files through TeraDesk's assignments (run with --put tests/fixtures/teradesk.inf=MINT\1-19-428\sys-root\root\teradesk.inf)
+wait 40
+echo -- open with TeraDesk's assignment (teradesk.inf: *.NEO, *.TGA -> VIEWER.PRG)
+go C:\PICS
+open ART.NEO
+wait 60
+open TEST.TGA
+wait 60
+quit

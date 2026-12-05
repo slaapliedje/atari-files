@@ -1,0 +1,25 @@
+TeraDesk-inf
+; test settings: *.NEO and *.TGA open with C:\BIN\VIEWER.PRG
+applications=
+{
+ app=
+ {
+  path=C:\BIN\VIEWER.PRG
+  atype=
+  {
+   name=VIEWER
+  }
+  doctypes=
+  {
+   dtype=
+   {
+    mask=*.NEO
+   }
+   dtype=
+   {
+    mask=*.TGA
+   }
+  }
+ }
+}
+end

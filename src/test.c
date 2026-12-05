@@ -42,7 +42,7 @@ void test_start(void)
     script[len < 0 ? 0 : len] = 0;
     Fclose(fh);
     pos = script;
-    nf_print("START");
+    { char t[MAXPATH + 8]; scpy(t, "START ", sizeof t); scat(t, path, sizeof t); nf_print(t); }
 }
 
 int test_answer(char *buf, int maxlen)
@@ -111,7 +111,7 @@ int test_step(void)
     else if (!strcmp(line, "sel") || !strcmp(line, "cursor") || !strcmp(line, "open")) {
         int i = lister_find(SRC, arg);
         if (i < 0) { char t[MAXPATH]; scpy(t, "NOT FOUND ", MAXPATH); scat(t, arg, MAXPATH); nf_print(t); }
-        else if (line[0] == 's') { SRC->e[i].sel = 1; redraw_lister(SRC); }
+        else if (line[0] == 's') { SRC->e[i].sel = !SRC->e[i].up; redraw_lister(SRC); }
         else if (line[0] == 'c') { SRC->cursor = i; redraw_lister(SRC); }
         else lister_open(SRC, i, 0);
     }
@@ -128,6 +128,41 @@ int test_step(void)
         static char tail[2] = { 0, 0 };
         shel_write(1, 1, has_magic ? SHW_PARALLEL : 1, arg, tail);
     }
+    else if (!strcmp(line, "drop") || !strcmp(line, "dropdd")) {   /* drop X Y [kstate] */
+        extern int test_force_dd;
+        int x = atoi(arg), y = 0, k = 0;
+        char *s2 = strchr(arg, ' ');
+        if (s2) { y = atoi(s2 + 1); s2 = strchr(s2 + 1, ' '); if (s2) k = atoi(s2 + 1); }
+        if (!strcmp(arg, "dest")) {        /* the middle of DEST's rows, whatever the resolution */
+            x = DST->list_r.g_x + DST->list_r.g_w / 2;
+            y = DST->list_r.g_y + DST->list_r.g_h - ch;
+        }
+        test_force_dd = line[4] == 'd';
+        drop_files(x, y, k);
+        test_force_dd = 0;
+    }
+    else if (!strcmp(line, "dropwin") || !strcmp(line, "dropwindd")) {   /* onto the top window's middle */
+        extern int test_force_dd;
+        short h, x, y, w, hh, d;
+        wind_get(0, WF_TOP, &h, &d, &d, &d);
+        wind_get(h, WF_WORKXYWH, &x, &y, &w, &hh);
+        { char t[60]; scpy(t, "TOP WINDOW ", 60); scat(t, h == win ? "files" : "other", 60); nf_print(t); }
+        test_force_dd = line[7] == 'd';
+        drop_files(x + w / 2, y + hh / 2, 0);
+        test_force_dd = 0;
+    }
+    else if (!strcmp(line, "avopen")) av_open_window(arg);
+    else if (!strcmp(line, "winsize")) {      /* winsize X Y W H: uncover part of the desktop */
+        void layout(void);
+        int v[4] = { 0, 0, 0, 0 }, k = 0;
+        char *q = arg;
+        while (k < 4 && *q) { v[k++] = atoi(q); while (*q && *q != ' ') q++; while (*q == ' ') q++; }
+        wind_set(win, WF_CURRXYWH, v[0], v[1], v[2], v[3]);
+        layout();
+        redraw_all();
+    }
+    else if (!strcmp(line, "host")) { char t[MAXPATH]; scpy(t, "HOST ", MAXPATH); scat(t, arg, MAXPATH); nf_print(t); }
+    else if (!strcmp(line, "exists")) { char t[MAXPATH]; scpy(t, path_exists(arg) ? "EXISTS " : "MISSING ", MAXPATH); scat(t, arg, MAXPATH); nf_print(t); }
     else if (!strcmp(line, "ui")) test_real_ui = !strcmp(arg, "real");
     else if (!strcmp(line, "dump")) test_dump();
     else if (!strcmp(line, "shot")) { char t[80]; scpy(t, "SHOT ", 80); scat(t, arg, 80); nf_print(t); waiting = 25; }

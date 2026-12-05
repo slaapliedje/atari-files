@@ -16,9 +16,13 @@ build/FILES.PRG: $(SRC) src/files.h | build
 	@ls -l $@ | awk '{print "FILES.PRG: " $$5 " bytes"}'
 
 # Same program plus a script runner and NatFeats output for Hatari.
-test: build/FILESTST.PRG
+test: build/FILESTST.PRG build/STUB.PRG
 build/FILESTST.PRG: $(SRC) src/files.h | build
 	$(CC) $(CFLAGS) -DFILES_TEST -o $@ $(SRC) $(LIBS)
+
+# A stand-in viewer the tests launch (it reports its arguments).
+build/STUB.PRG: tests/tools/stub.c | build
+	$(CC) $(CFLAGS) -o $@ $< $(LIBS)
 
 build:
 	mkdir -p build

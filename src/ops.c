@@ -126,56 +126,106 @@ static int same_drive(const char *a, const char *b)
     return (a[0] | 0x20) == (b[0] | 0x20) && a[1] == ':' && b[1] == ':';
 }
 
-/* SOURCE selection -> DEST folder. `as` renames a single item ("?" asks). */
+/* A name that isn't taken in `dir`: NAME.EXT -> NAME_1.EXT (8.3 safe on TOS). */
+static void free_name(const char *dir, const char *name, char *out)
+{
+    char base[MAXPATH], ext[MAXPATH], try_[MAXPATH], full[MAXPATH];
+    const char *dot = strrchr(name, '.');
+    int i, keep;
+    scpy(base, name, MAXPATH);
+    ext[0] = 0;
+    if (dot && dot != name) { base[dot - name] = 0; scpy(ext, dot, MAXPATH); }
+    for (i = 1; i < 100; i++) {
+        char num[4];
+        num[0] = '_';
+        if (i < 10) { num[1] = '0' + i; num[2] = 0; }
+        else { num[1] = '0' + i / 10; num[2] = '0' + i % 10; num[3] = 0; }
+        keep = strlen(base);
+        if (!has_mint && !has_magic && keep + (int)strlen(num) > 8) keep = 8 - strlen(num);
+        scpy(try_, base, keep + 1);
+        scat(try_, num, MAXPATH);
+        scat(try_, ext, MAXPATH);
+        path_join(full, dir, try_);
+        if (!path_exists(full)) { scpy(out, try_, MAXPATH); return; }
+    }
+    scpy(out, name, MAXPATH);
+}
+
+/* SOURCE selection -> DEST folder. `as` renames: a name for one item, or "?"
+   to ask for each item's new name in turn. */
 void op_copy(int move, const char *as)
 {
-    char **paths, target[MAXPATH], name[MAXPATH];
-    int n, i, done = 0;
-    const char *verb = move ? "Move" : "Copy";
     if (DST->mode != L_DIR) { alertf(1, "[ OK ]", "DEST isn't a folder.|Open a folder in the other lister."); return; }
-    n = selected_paths(&paths);
-    if (!n) { free_paths(paths, n); return; }
-    if (as && n != 1) { alertf(1, "[ OK ]", "%s As works on one item.", verb); free_paths(paths, n); return; }
-    if (as) {
-        scpy(name, !strcmp(as, "?") ? path_base(paths[0]) : as, MAXPATH);
-        if (!strcmp(as, "?") && !prompt(move ? "Move as" : "Copy as", DST->path, name, 60)) { free_paths(paths, n); return; }
-    }
-    if (cfg.confirm_copy && alertf(1, "[ OK |Cancel]", "%s %d item(s) to|%s?", verb, n, DST->path) != 1) { free_paths(paths, n); return; }
+    op_copy_to(move, as, DST->path);
+}
+
+void op_copy_to(int move, const char *as, const char *dest)
+{
+    char **paths;
+    int n = selected_paths(&paths);
+    if (n) copy_paths(paths, n, move, as, dest);
+    free_paths(paths, n);
+}
+
+/* Copies or moves `paths` into `dest` (the caller frees them). */
+void copy_paths(char **paths, int n, int move, const char *as, const char *dest)
+{
+    char target[MAXPATH], name[MAXPATH], dir_[MAXPATH];
+    int i, done = 0, ask = as && !strcmp(as, "?");
+    const char *verb = move ? "Move" : "Copy";
+    scpy(dir_, dest, MAXPATH);
+    path_fix(dir_);
+    if (as && !ask && n != 1) { alertf(1, "[ OK ]", "%s As with a name|works on one item.", verb); return; }
+    if (cfg.confirm_copy && !ask && alertf(1, "[ OK |Cancel]", "%s %d item(s) to|%s?", verb, n, dir_) != 1) return;
     cancelled = 0; conflict_all = 0;
-    progress_begin(move ? "Moving..." : "Copying...");
+    if (!ask) progress_begin(move ? "Moving..." : "Copying...");
     for (i = 0; i < n && !cancelled; i++) {
-        char dir[MAXPATH];
-        int r;
-        path_join(target, DST->path, as ? name : path_base(paths[i]));
-        path_dir(dir, paths[i]);
-        if (!istrcmp(target, paths[i])) {
-            alertf(1, "[ Skip ]", "%s is already in DEST.", path_base(paths[i]));
-            continue;
+        int r, is_dir = path_is_dir(paths[i]);
+        scpy(name, as && !ask ? as : path_base(paths[i]), MAXPATH);
+        if (name[0] && name[strlen(name) - 1] == '\\') name[strlen(name) - 1] = 0;
+        if (ask) {                       /* rename on the way: one prompt per item */
+            char label[MAXPATH + 8];
+            scpy(label, "to ", sizeof label); scat(label, dir_, sizeof label);
+            if (!prompt(move ? "Move as" : "Copy as", label, name, 60)) break;
+            if (!*name) continue;
         }
-        if (path_is_dir(paths[i]) && !istrcmp_prefix(target, paths[i]) && target[strlen(paths[i])] == '\\') {
+        path_join(target, dir_, name);
+        if (!istrcmp(target, paths[i])) {
+            if (!ask) { alertf(1, "[ Skip ]", "%s is already there.", path_base(paths[i])); continue; }
+        }
+        if (is_dir && !istrcmp_prefix(target, paths[i]) && target[strlen(paths[i])] == '\\') {
             alertf(1, "[ Skip ]", "Can't %s a folder into itself.", move ? "move" : "copy");
             continue;
         }
-        if (path_exists(target) && !path_is_dir(paths[i])) {
+        while (path_exists(target) && !is_dir) {
             int c = conflict_all;
             if (!c) {
-                static const char *buttons[] = { "Replace", "Replace All", "Skip", "Skip All", "Cancel" };
+                static const char *buttons[] = { "Replace", "Replace All", "Rename", "Skip", "Skip All", "Cancel" };
                 char text_[MAXPATH + 40];
-                scpy(text_, path_base(target), sizeof text_);
-                scat(text_, " already exists in DEST.", sizeof text_);
-                switch (choose(text_, buttons, 5, 3)) {
+                scpy(text_, name, sizeof text_);
+                scat(text_, " already exists in|", sizeof text_);
+                scat(text_, dir_, sizeof text_);
+                switch (choose(text_, buttons, 6, 4)) {
                 case 1: c = 1; break;
                 case 2: c = conflict_all = 1; break;
-                case 3: c = 2; break;
-                case 4: c = conflict_all = 2; break;
-                default: cancelled = 1; continue;
+                case 3: c = 3; break;
+                case 4: c = 2; break;
+                case 5: c = conflict_all = 2; break;
+                default: cancelled = 1; c = 2; break;
                 }
             }
-            if (c == 2) continue;
+            if (c == 3) {                /* copy it under another name */
+                free_name(dir_, name, name);
+                if (!prompt("New name", "for the copy", name, 60) || !*name) { c = 2; }
+                else { path_join(target, dir_, name); continue; }
+            }
+            if (c == 2) break;
             Fattrib(target, 1, 0);
             Fdelete(target);
         }
-        progress_update(path_base(paths[i]), i, n);
+        if (cancelled || (path_exists(target) && !is_dir)) continue;
+        if (!istrcmp(target, paths[i])) continue;
+        if (!ask) progress_update(path_base(paths[i]), i, n);
         if (move && same_drive(paths[i], target)) {
             char from[MAXPATH], to[MAXPATH];
             long e;
@@ -195,10 +245,10 @@ void op_copy(int move, const char *as)
         }
         if (r < 0) cancelled = 1;
     }
-    progress_end();
-    free_paths(paths, n);
-    lister_reload(DST);
-    if (move) lister_reload(SRC);
+    if (!ask) progress_end();
+    for (i = 0; i < 2; i++)
+        if (listers[i].mode == L_DIR && (!istrcmp(listers[i].path, dir_) || (move && &listers[i] == SRC)))
+            lister_reload(&listers[i]);
     redraw_lister(SRC);
     redraw_lister(DST);
     status_message(0);
@@ -404,7 +454,7 @@ void op_save_list(const char *given)
         Entry *e = &l->e[i];
         char full[MAXPATH];
         int pad;
-        if (sel && !e->sel) continue;
+        if ((sel && !e->sel) || e->up) continue;
         lister_full_path(l, e, full);
         line[0] = 0;
         if (e->attr & FA_DIR) scpy(num, "<DIR>", sizeof num); else fmt_long(num, e->size);

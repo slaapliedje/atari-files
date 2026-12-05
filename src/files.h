@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VERSION "0.1"
+#define VERSION "0.2"
 #define MAXPATH 256
 #define MAXNAME 128
 
@@ -36,6 +36,7 @@ typedef struct {
     unsigned char attr;
     unsigned char sel;
     unsigned char mark;
+    unsigned char up;          /* the ".." row: goes to the parent, never selected */
 } Entry;
 
 typedef struct {
@@ -68,6 +69,7 @@ void lister_select_glob(Lister *l, const char *globs, int select);
 void lister_full_path(Lister *l, Entry *e, char *out);
 int  lister_find(Lister *l, const char *name);
 int  lister_rows(Lister *l);
+int  lister_real_count(Lister *l);   /* entries, not counting ".." */
 void lister_scroll_to(Lister *l, int row);
 void lister_open(Lister *l, int row, int other);
 void lister_parent(Lister *l);
@@ -111,9 +113,11 @@ typedef struct {
 } Filetype;
 
 typedef struct {
-    int confirm_delete, confirm_copy, copy_dates, show_hidden;
+    int confirm_delete, confirm_copy, copy_dates, show_hidden, parent_entry;
     int columns;
     char *editor;
+    char *desktop_inf;
+    char *picture_viewer;           /* zView or another; empty: look for zView */          /* where the desktop keeps its program assignments, if not found */
     Command *buttons; int nbuttons;
     Command *hotkeys; int nhotkeys;
     Filetype *types; int ntypes;
@@ -136,6 +140,8 @@ void run_builtin_or_program(const char *text, int run, Lister *l, int row);
 /* ---- file operations --------------------------------------------------- */
 
 void op_copy(int move, const char *as);
+void op_copy_to(int move, const char *as, const char *dir); /* selection -> dir */
+void copy_paths(char **paths, int n, int move, const char *as, const char *dir);
 void op_delete(void);
 void op_rename(void);
 void op_makedir(const char *name);
@@ -153,12 +159,28 @@ int  delete_tree(const char *path);
 void find_files(void);
 void locate(void);
 void compare_listers(void);
+void compare_files(void);
 void sync_folders(void);
 void viewer_open(const char *path, int hex);
 int  viewer_event(short *msg);     /* handled a message for a viewer window? */
 int  viewer_key(short key, short kstate);
 void viewer_close_all(void);
 int  run_program(const char *prog, const char *tail, int run);
+void open_file(const char *path);  /* filetype, desktop's program, text viewer, or ask */
+int  looks_like_text(const char *path);
+
+/* ---- desktop: AV protocol, drag and drop ---- */
+
+extern short apid;
+extern short av_server;            /* desktop's AES id (AV server), or -1 */
+void av_init(void);
+void av_exit(void);
+int  av_message(short *msg);       /* handled? */
+int  av_start_program(const char *path, const char *args); /* desktop opens it */
+int  av_open_window(const char *path);
+void drag_files(Lister *l);        /* mouse is down and leaving the lister */
+void drop_files(short x, short y, short kstate); /* the SOURCE selection, dropped at x,y */
+int  desktop_app_for(const char *path, char *app, int *via_av); /* desktop's program for a file */
 
 /* ---- dialogs ----------------------------------------------------------- */
 

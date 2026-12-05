@@ -17,6 +17,15 @@
   (`SHW_PARALLEL`). On single-tasking TOS it uses `Pexec`, closing Files'
   windows and menu first and restoring them after. `run = 'output'` redirects
   handles 1 and 2 to a file and shows it in the viewer.
+- **Desktop (desk.c):** finds the AV server from `$AVSERVER` or known names
+  and signs on with `AV_PROTOKOLL`. Strings for other programs go in global
+  memory (`Mxalloc(…, MX_GLOBAL)`). Drops use `AV_DRAG_ON_WINDOW` for the
+  desktop's own windows and background, GEM drag & drop pipes for everyone
+  else's; Files receives GEM drag & drop too. Program assignments are read
+  from TeraDesk's `teradesk.inf` (and then opened with `AV_STARTPROG`, since
+  TeraDesk shows a file it has no program for in its own text window) and
+  from the TOS desktop's buffer (`shel_get`) or its INF file. Floppies and
+  drives that aren't there are never touched, so no "insert disk" alerts.
 - **Testing:** `make test` adds a script runner (`FILESTST.SCR`) and NatFeats
   output. `tests/run.py` boots Hatari headless with a fresh GEMDOS C: drive,
   plain TOS or FreeMiNT + XaAES, and takes screenshots on request.
@@ -29,6 +38,12 @@
    and take new attributes or dates (covering what Find It offers). Tested on
    TOS 1.04, 2.06, 3.06, 4.04, 5.00, FreeMiNT 1.19 + XaAES, MagiC 6.2 and
    MagiC 6.3, in mono and colour.
-2. **Next.** AV protocol (VA_START) so desktops and viewers can open files,
-   drag and drop between Files and the desktop, saving the lister paths,
-   popup menus of filetype actions, searching inside archives.
+2. ✅ **v0.2** `..` rows; Rename when a copy would replace a file, Copy As for
+   several items; comparing two files (text diff or hex); opening files with
+   the desktop's program (TeraDesk, TOS), zView for pictures, or a program
+   you choose and Files remembers; dragging files to the other lister, the
+   desktop (AV) and other programs (GEM drag & drop), and receiving drops;
+   VA_START. `FILES.CFG` is found next to the program even when a
+   multitasking AES has changed the current folder.
+3. **Next.** Saving the lister paths, popup menus of filetype actions,
+   searching inside archives, Thing/Jinnee/MagxDesk assignment files.

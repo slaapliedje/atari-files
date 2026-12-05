@@ -1,0 +1,12 @@
+# GEM drag & drop between two Files (run with --second tests/v02two.scr)
+wait 100
+winsize 300 19 340 280
+go C:\CMP
+sel B.TXT
+echo -- GEM drag and drop to another program (the second Files, bottom left)
+shot two
+dropdd 75 300 0
+wait 80
+shot dropdd
+exists C:\OUT\B.TXT
+quit

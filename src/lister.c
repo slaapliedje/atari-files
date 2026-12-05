@@ -49,7 +49,7 @@ int lister_add(Lister *l, const char *name, long size, unsigned short time, unsi
     e->name = l->pool_used;
     l->pool_used += len;
     e->size = size; e->time = time; e->date = date; e->attr = attr;
-    e->sel = 0; e->mark = MARK_NONE;
+    e->sel = 0; e->mark = MARK_NONE; e->up = 0;
     return 1;
 }
 
@@ -67,6 +67,7 @@ static int compare_entries(const void *a, const void *b)
     int dx = (x->attr & FA_DIR) != 0, dy = (y->attr & FA_DIR) != 0, r = 0;
     const char *nx = path_base(sorting->pool + x->name), *ny = path_base(sorting->pool + y->name);
     long d;
+    if (x->up != y->up) return y->up - x->up;   /* ".." stays on top */
     if (sorting->mode != L_DRIVES && sorting->sort != SORT_FOLDER && dx != dy) return dy - dx;
     switch (sorting->sort) {
     case SORT_SIZE: r = x->size < y->size ? 1 : x->size > y->size ? -1 : 0; break;      /* biggest first */
@@ -150,6 +151,7 @@ int lister_load(Lister *l, const char *path)
     l->mode = L_DIR;
     scpy(l->path, p, MAXPATH);
     r = read_dir(l, p);
+    if (cfg.parent_entry && lister_add(l, "..", 0, 0, 0, FA_DIR)) l->e[l->n - 1].up = 1;
     lister_sort(l);
     graf_mouse(ARROW, 0);
     if (same) {           /* a refresh keeps your place */
@@ -206,6 +208,11 @@ void lister_drives(Lister *l)
     }
 }
 
+int lister_real_count(Lister *l)
+{
+    return l->n && l->e[0].up ? l->n - 1 : l->n;
+}
+
 int lister_count_sel(Lister *l, long *bytes)
 {
     int i, n = 0;
@@ -220,7 +227,7 @@ void lister_select_glob(Lister *l, const char *globs, int select)
     int i;
     for (i = 0; i < l->n; i++) {
         const char *name = path_base(ename(l, &l->e[i]));
-        if (glob_any(globs, name)) l->e[i].sel = select;
+        if (!l->e[i].up && glob_any(globs, name)) l->e[i].sel = select;
     }
 }
 
@@ -262,6 +269,18 @@ void lister_open(Lister *l, int row, int other)
     char full[MAXPATH];
     if (row < 0 || row >= l->n) return;
     e = &l->e[row];
+    if (e->up) {                    /* "..": the parent, here or in the other lister */
+        if (!other) { lister_parent(l); return; }
+        scpy(full, l->path, MAXPATH);
+        if (strlen(full) <= 3) return;
+        full[strlen(full) - 1] = 0;
+        path_dir(full, full);
+        l = &listers[l == &listers[0]];
+        if (lister_load(l, full)) l->top = l->cursor = 0;
+        redraw_lister(l);
+        redraw_status();
+        return;
+    }
     lister_full_path(l, e, full);
     if (e->attr & FA_DIR) {
         /* find results stay put; a found folder opens in the other lister */

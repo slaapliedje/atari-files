@@ -1,0 +1,82 @@
+# Files 0.2: "..", Copy As / rename on copy, Compare Files, opening files
+echo -- parent row
+go C:\DOCS
+dump
+cursor ..
+key 1c 0d
+dump
+go C:\DOCS
+cmd All
+dump
+cmd None
+echo -- compare two text files (both selected)
+go C:\CMP
+sel A.TXT
+sel B.TXT
+cmd Compare
+shot cmptext
+key 01 1b
+cmd None
+echo -- compare binary: one in each lister
+src R
+go C:\CMP
+sel B.BIN
+src L
+sel A.BIN
+cmd Compare
+shot cmpbin
+key 01 1b
+cmd None
+src R
+cmd None
+src L
+echo -- identical
+sel A.TXT
+sel SAME.TXT
+cmd CompareFiles
+cmd None
+echo -- copy as, several files, rename each
+src R
+go C:\OUT
+src L
+sel A.TXT
+sel B.TXT
+answer A2.TXT
+answer B2.TXT
+cmd CopyAs
+src R
+cmd Refresh
+dump
+src L
+echo -- copy onto an existing file: rename the copy
+cmd None
+cursor A.TXT
+answer A2.TXT
+choice 3
+answer A3.TXT
+cmd CopyAs
+src R
+cmd Refresh
+dump
+src L
+echo -- drop onto the other lister
+go C:\CMP
+cursor SAME.TXT
+sel SAME.TXT
+drop dest
+src R
+cmd Refresh
+dump
+src L
+echo -- opening files
+go C:\PICS
+open TEST.TGA
+open ART.NEO
+open README
+key 01 1b
+choice 1
+answer C:\BIN\VIEWER.PRG
+choice 1
+open DATA.XYZ
+open DATA.XYZ
+quit

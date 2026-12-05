@@ -10,7 +10,7 @@ bank, placeholder commands, filetypes and TOML config.
   **FreeMiNT/XaAES** and **MagiC**. Tested on TOS 1.04 (Mega ST),
   2.06 (Mega STE), 3.06 (TT), 4.04 and 5.00 (Falcon and TT), FreeMiNT 1.19
   + XaAES, MagiC 6.2 and MagiC 6.3, in mono, ST medium and TT medium.
-- About 115 KB; fine on a 1 MB ST.
+- About 135 KB; fine on a 1 MB ST.
 
 ## Using it
 
@@ -20,7 +20,9 @@ the first time.
 | | |
 |---|---|
 | Click | Toggle a file's selection; drag to carry on selecting (as in Opus) |
-| Double-click, Return | Enter a folder, or open a file with its filetype (default: Read) |
+| Drag out sideways | Drag the selection (see *Drag and drop*) |
+| Double-click, Return | Enter a folder, or open a file (see *Opening files*) |
+| `..` at the top, Backspace | Parent folder (turn the row off with `parent_entry = false`) |
 | Right-click a folder | Open it in the other lister |
 | Click a lister | Makes it SOURCE; the other is DEST |
 | Right-click the path bar, Backspace | Parent folder (from a drive's root: the drive list) |
@@ -45,9 +47,54 @@ Buttons (left click runs the command, right click the alternative):
 | Compare | mark new (+), newer (>), different (!) and select them | Sync | F9 |
 | Drives | the drive list | Refresh | F10 |
 
-Copying keeps file dates, asks before replacing (Replace, Replace All, Skip,
-Skip All, Cancel), deselects files as it goes, and Esc or Cancel stops it.
-Moves on the same drive are renames.
+Copying keeps file dates, asks before replacing (Replace, Replace All,
+**Rename**, Skip, Skip All, Cancel), deselects files as it goes, and Esc or
+Cancel stops it. Rename copies under a new name, suggesting a free one
+(`NOTES_1.TXT`). **Copy As** / **Move As** (right-click Copy/Move, Shift-F5 /
+Shift-F6, or the File menu) ask for each selected item's new name before it's
+copied. Moves on the same drive are renames.
+
+**Compare** compares files instead of folders when you select two files in
+SOURCE, or one in each lister (**Tools → Compare Files** also takes the
+SOURCE file and DEST's file of the same name). Identical files just say so.
+Text files get a line-by-line list of differences in the usual `diff` form
+(`2c2`, `< old`, `> new`; CR LF and LF count as the same). Other files get
+their sizes, how many bytes differ, and a hex listing of the rows that
+differ, with `^^` under each changed byte.
+
+## Opening files
+
+Double-click or Return on a file uses, in order:
+1. a `[[filetype]]` in `FILES.CFG`;
+2. the program your **desktop** has for that file type: TeraDesk's
+   assignments (`teradesk.inf`; Files then asks TeraDesk to open it, so it
+   starts the program just as it would itself), or the TOS / EmuTOS desktop's
+   *Install Application* entries;
+3. **zView** for pictures (TGA, GIF, JPEG, PNG, BMP, TIFF, Degas, NEO, IMG,
+   IFF, Tiny, Spectrum…). Files looks in the usual places (`C:\ZVIEW`,
+   `X:\ZVIEW` on any partition, `\APPS`, `\GEMAPPS`, next to Files' own
+   folder, `/opt/GEM/zview` under MiNT); set `picture_viewer` for another
+   program or place. A zView that's already running gets the file instead of
+   starting again;
+4. the text viewer, if the file looks like text;
+5. otherwise Files asks: **Choose Program…** (and *Always* adds a filetype
+   for you), **Text**, **Hex**, or **Desktop** (let the desktop decide).
+
+## Drag and drop
+
+Press on a file and move out of the side of the lister: the selection comes
+along as a box. Drop it on
+- the other lister, or a folder in either lister: copied there (hold
+  **Control** to move);
+- the **desktop** under TeraDesk, Thing, Jinnee or MagxDesk: a drive or
+  folder icon copies there, the trash deletes, a program icon opens the files
+  with it, a desktop window copies into its folder (AV protocol,
+  `AV_DRAG_ON_WINDOW`);
+- another program's window under MiNT or MagiC (GEM drag & drop, `ARGS`).
+
+Files dragged onto Files' window from the desktop or another program are
+copied to the folder under the pointer. The TOS desktop can't take files from
+programs, so on plain TOS drop on a lister instead.
 
 ## Find
 

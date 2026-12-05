@@ -18,6 +18,10 @@ static const MenuItem menu_spec[] = {
     { "@ File ", 0 },
     { "  Open         Return", "@open" }, { "  Read             F3", "Read" },
     { "  Hex        Shift-F3", "Hex" }, { "  Run command...", "@command" }, { "-", 0 },
+    { "  Copy             F5", "Copy" }, { "  Copy As...", "CopyAs" },
+    { "  Move             F6", "Move" }, { "  Move As...", "MoveAs" },
+    { "  Rename           F2", "Rename" }, { "  Delete           F8", "Delete" },
+    { "  New Folder       F7", "MakeDir" }, { "-", 0 },
     { "  Find...          ^F", "Find" }, { "  Locate", "Locate" }, { "-", 0 },
     { "  Quit             ^Q", "Quit" },
     { "@ Select ", 0 },
@@ -33,16 +37,17 @@ static const MenuItem menu_spec[] = {
     { "  Sort by Type", "Sort type" }, { "  Sort by Folder (found)", "Sort folder" },
     { "@ Tools ", 0 },
     { "  Info             ^I", "Info" }, { "  Compare          F9", "Compare" },
+    { "  Compare Files", "CompareFiles" },
     { "  Sync...    Shift-F9", "Sync" }, { "-", 0 },
     { "  Set Attributes...", "Attrib" }, { "  Set Date...", "Touch" }, { "  Save List...", "SaveList" }, { "-", 0 },
     { "  Edit Config", "@editcfg" }, { "  Reload Config", "Reload" },
     { 0, 0 }
 };
 
-static short menu_index[110];       /* object -> spec entry */
+static short menu_index[140];       /* object -> spec entry */
 static short hidden_item;
 
-static OBJECT mtree[110];
+static OBJECT mtree[140];
 static int mn;
 
 static int madd(int parent, int type, long spec, short x, short y, short w, short h)
@@ -66,7 +71,7 @@ static int madd(int parent, int type, long spec, short x, short y, short w, shor
    The first drop-down holds About, a line and six desk accessory slots. */
 static OBJECT *build_menu(void)
 {
-    static char seps[8][40], accs[6][24];
+    static char seps[16][40], accs[6][24];
     short bar_h = ch + 3, x = 0, title_x[8];
     int root, bar, active, screen, i, t = 0, ns = 0;
     mn = 0;
@@ -139,7 +144,7 @@ void window_close(void)
 
 /* ---- input ---- */
 
-static Lister *lister_at(short x, short y, int *part)
+Lister *lister_at(short x, short y, int *part)
 {
     int i;
     for (i = 0; i < 2; i++) {
@@ -164,6 +169,7 @@ static void click_rows(Lister *l, short my, int clicks, int button)
         if (l->e[row].attr & FA_DIR) lister_open(l, row, 1);
         return;
     }
+    if (l->e[row].up) { redraw_lister(l); return; }   /* "..": double-click it */
     state = !l->e[row].sel;
     l->e[row].sel = state;
     redraw_lister(l);
@@ -171,6 +177,13 @@ static void click_rows(Lister *l, short my, int clicks, int button)
     for (;;) {
         graf_mkstate(&mx, &y, &b, &k);
         if (!(b & 1)) break;
+        if (mx < l->list_r.g_x - cw || mx >= l->list_r.g_x + l->list_r.g_w + cw) {
+            /* out of the side: drag the selection to another lister, the desktop or a window */
+            if (!l->e[last].up && !l->e[last].sel) { l->e[last].sel = 1; redraw_lister(l); }
+            redraw_status();
+            drag_files(l);
+            return;
+        }
         if (y < l->list_r.g_y && l->top > 0) { l->top--; row = l->top; }
         else if (y >= l->list_r.g_y + l->list_r.g_h && l->top + lister_rows(l) < l->n) { l->top++; row = l->top + lister_rows(l) - 1; }
         else row = l->top + (y - l->list_r.g_y) / ch;
@@ -178,7 +191,7 @@ static void click_rows(Lister *l, short my, int clicks, int button)
         if (row >= l->n) row = l->n - 1;
         if (row != last) {
             int a = row < last ? row : last, z = row < last ? last : row, i;
-            for (i = a; i <= z; i++) l->e[i].sel = state;
+            for (i = a; i <= z; i++) if (!l->e[i].up) l->e[i].sel = state;
             l->cursor = row;
             last = row;
             redraw_lister(l);
@@ -264,7 +277,7 @@ void handle_key(short key, short kstate)
     case 0x0e: lister_parent(l); return;                                /* Backspace */
     case 0x52:                                                          /* Insert */
     case 0x39:                                                          /* Space */
-        if (l->cursor < l->n) { l->e[l->cursor].sel ^= 1; move_cursor(l, l->cursor + 1); redraw_status(); }
+        if (l->cursor < l->n) { if (!l->e[l->cursor].up) l->e[l->cursor].sel ^= 1; move_cursor(l, l->cursor + 1); redraw_status(); }
         return;
     case 0x01:                                                          /* Esc: clear marks */
         { int i; for (i = 0; i < l->n; i++) { l->e[i].sel = 0; l->e[i].mark = 0; } redraw_lister(l); redraw_status(); }
@@ -313,6 +326,7 @@ static void handle_message(short *msg)
         return;
     }
     if (msg[0] == AP_TERM) { quit_requested = 1; return; }
+    if (av_message(msg)) return;
     if (msg[3] != win) { viewer_event(msg); return; }
     switch (msg[0]) {
     case WM_REDRAW: r.g_x = msg[4]; r.g_y = msg[5]; r.g_w = msg[6]; r.g_h = msg[7]; redraw_rect(win, &r); break;
@@ -347,7 +361,7 @@ int main(void)
 {
     short work_in[11], work_out[57], i, d, msg[8], mx, my, mb, ks, key, clicks, ev;
     char start[MAXPATH];
-    short apid = appl_init();
+    apid = appl_init();
     if (apid < 0) return 1;
     detect_system();
     vh = graf_handle(&cw, &ch, &d, &d);
@@ -365,6 +379,15 @@ int main(void)
     Dgetpath(start + 2, 0);
     path_fix(start);
     scpy(app_dir, start, MAXPATH);
+    {   /* FILES.CFG lives with the program: where the AES says we were started from
+           (a multitasking AES may have changed the current folder by now) */
+        char cmd[MAXPATH], tail[130];
+        cmd[0] = 0;
+        if (shel_read(cmd, tail) && cmd[0] && cmd[1] == ':' && strchr(cmd, '\\') && path_exists(cmd)) {
+            path_dir(app_dir, cmd);
+            if (app_dir[0] >= 'a' && app_dir[0] <= 'z') app_dir[0] -= 32;
+        }
+    }
     if (multitask && apid >= 0) menu_register(apid, "  Files ");
     config_load();
     menu_tree = build_menu();
@@ -373,6 +396,7 @@ int main(void)
     lister_load(&listers[0], start);
     lister_drives(&listers[1]);
     window_open();
+    av_init();
 #ifdef FILES_TEST
     test_start();
 #endif
@@ -390,6 +414,7 @@ int main(void)
         if ((ev & MU_TIMER) && !test_step()) quit_requested = 1;
 #endif
     }
+    av_exit();
     viewer_close_all();
     window_close();
     menu_bar(menu_tree, 0);

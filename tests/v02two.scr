@@ -1,0 +1,5 @@
+# The second Files in the MiNT test: a drag & drop receiver at the bottom left
+echo two: started
+winsize 0 230 290 170
+go C:\OUT
+wait 300000

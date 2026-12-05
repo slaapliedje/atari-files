@@ -20,6 +20,8 @@ p.add_argument('--memsize', default='4096')
 p.add_argument('--timeout', type=float, default=120)
 p.add_argument('--hatari-arg', action='append', default=[], help='extra Hatari option (repeatable), e.g. --hatari-arg=--cpulevel=4')
 p.add_argument('--keep', action='store_true', help="don't rebuild the drive")
+p.add_argument('--second', default='', help='MiNT only: also run a second Files (C:\\TWO) with this script')
+p.add_argument('--put', action='append', default=[], help='copy a file onto C: (local=PATH\\ON\\C), repeatable')
 p.add_argument('--mint', default=os.environ.get('FILES_MINT', ''),
                help='unpacked FreeMiNT bootable snapshot (auto/, mint/): boots MiNT + XaAES, which runs Files')
 p.add_argument('--magic-rom', default=os.environ.get('FILES_MAGIC_ROM', ''),
@@ -36,9 +38,22 @@ out = os.path.join(here, 'out'); drive = os.path.join(out, 'drive'); shots = os.
 subprocess.run(['make', '-s', '-C', root, 'test'], check=True)
 if not a.keep and os.path.exists(drive): shutil.rmtree(drive)
 if not os.path.exists(drive): shutil.copytree(os.path.join(here, 'data'), drive)
+os.makedirs(os.path.join(drive, 'OUT'), exist_ok=True)   # git doesn't keep the empty folder
 os.makedirs(shots, exist_ok=True)
 for f in glob.glob(os.path.join(shots, 'grab*.png')): os.unlink(f)
 shutil.copy(os.path.join(root, 'build', 'FILESTST.PRG'), os.path.join(drive, 'FILES.PRG'))
+for stub in ('BIN/NEOVIEW.PRG', 'BIN/VIEWER.PRG', 'ZVIEW/ZVIEW.APP'):   # stand-in programs that report their arguments
+    os.makedirs(os.path.dirname(os.path.join(drive, stub)), exist_ok=True)
+    shutil.copy(os.path.join(root, 'build', 'STUB.PRG'), os.path.join(drive, stub))
+if a.second:
+    os.makedirs(os.path.join(drive, 'TWO'), exist_ok=True)
+    shutil.copy(os.path.join(root, 'build', 'FILESTST.PRG'), os.path.join(drive, 'TWO', 'FILES.PRG'))
+    shutil.copy(a.second, os.path.join(drive, 'TWO', 'FILESTST.SCR'))
+for spec in a.put:   # --put local=DRIVE\PATH
+    src_, dst_ = spec.split('=', 1)
+    dst_ = os.path.join(drive, *dst_.replace('\\', '/').strip('/').split('/'))
+    os.makedirs(os.path.dirname(dst_), exist_ok=True)
+    shutil.copy(src_, dst_)
 shutil.copy(a.script, os.path.join(drive, 'FILESTST.SCR'))
 if a.mint:
     for d in ('auto', 'mint'):
@@ -47,6 +62,7 @@ if a.mint:
         text = open(cnf, encoding='latin-1').read()
         text = text.replace('run u:\\opt\\GEM\\toswin2\\toswin2.app', 'run u:\\opt\\GEM\\toswin2\\toswin2.app\nrun c:\\files.prg')
         if 'run c:\\files.prg' not in text: text += '\nrun c:\\files.prg\n'
+        if a.second: text = text.replace('run c:\\files.prg', 'run c:\\files.prg\nrun c:\\two\\files.prg')
         open(cnf, 'w', encoding='latin-1').write(text)
     a.memsize = '14336'
     a.timeout = max(a.timeout, 300)
@@ -113,7 +129,9 @@ while time.time() < deadline:
     if chunk: buf += chunk
     while '\n' in buf:
         line, buf = buf.split('\n', 1)
-        if not line.startswith('T: '): continue
+        if not line.startswith('T: '):
+            if os.environ.get('HLOG'): open(os.environ['HLOG'], 'a').write(line + '\n')
+            continue
         print(line[3:])
         if line.startswith('T: SHOT '):
             name = line[8:].strip()
@@ -122,6 +140,8 @@ while time.time() < deadline:
             send('hatari-option --fast-forward yes')
             grabs = sorted(glob.glob(os.path.join(shots, 'grab*.png')))
             if grabs: os.replace(grabs[-1], os.path.join(shots, name + '.png'))
+        if line.startswith('T: HOST '):   # pass a command to Hatari (e.g. a key press for another program)
+            send(line[8:].strip())
         if line.startswith('T: DONE'): ok = True
     if ok or proc.poll() is not None: break
     time.sleep(0.05)

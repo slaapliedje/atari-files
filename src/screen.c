@@ -157,12 +157,13 @@ static void draw_row(Lister *l, int row, short y)
     strcat(line, field);
     if (show_size) {
         if (l->mode == L_DRIVES) scpy(num, "", sizeof num);
+        else if (e->up) scpy(num, "<UP>", sizeof num);
         else if (e->attr & FA_DIR) scpy(num, "<DIR>", sizeof num);
         else fmt_size(num, e->size);
         right(field, num, 8);
         strcat(line, field);
     }
-    if (show_date && l->mode != L_DRIVES) {
+    if (show_date && l->mode != L_DRIVES && !e->up) {
         strcat(line, " ");
         strcat(line, fmt_date(num, e->date));
     }
@@ -225,7 +226,7 @@ static void draw_status(void)
     else {
         fmt_long(num, n); scpy(line, num, sizeof line);
         scat(line, " of ", sizeof line);
-        fmt_long(num, SRC->n); scat(line, num, sizeof line);
+        fmt_long(num, lister_real_count(SRC)); scat(line, num, sizeof line);
         scat(line, " selected", sizeof line);
         if (n) { scat(line, ", ", sizeof line); fmt_long(num, bytes); scat(line, num, sizeof line); scat(line, " bytes", sizeof line); }
     }

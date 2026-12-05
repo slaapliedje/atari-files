@@ -15,6 +15,10 @@ static const char default_config[] =
 "copy_dates = true        # copies keep the original file dates\n"
 "show_hidden = false      # hidden and system files\n"
 "editor = ''              # e.g. 'C:\\EVEREST\\EVEREST.PRG'; Edit uses Read if empty\n"
+"parent_entry = true      # a '..' row at the top of each folder\n"
+"picture_viewer = ''      # e.g. 'C:\\ZVIEW\\ZVIEW.APP'; empty: Files looks for zView\n"
+"desktop_inf = ''         # your desktop's settings, if Files doesn't find them\n"
+"                         # (TeraDesk's teradesk.inf; the TOS desktop's is read itself)\n"
 "\n"
 "[bank]\n"
 "columns = 8\n"
@@ -28,7 +32,7 @@ static const char default_config[] =
 "# run = 'output' shows what a TOS/TTP program printed; 'wait' waits for a key.\n"
 "#\n"
 "# Built-ins: Copy CopyAs Move MoveAs Delete Rename MakeDir Read Hex Edit Run\n"
-"#   Info Find Locate Compare Sync Select Deselect All None Invert Parent Root\n"
+"#   Info Find Locate Compare CompareFiles Sync Select Deselect All None Invert Parent Root\n"
 "#   Drives Swap SameDir Refresh Go <path> Reload Quit\n"
 "#   Sort [name|size|date|type|folder]  SaveList [path]  Attrib  Touch [YYYY-MM-DD HH:MM]\n"
 "\n"
@@ -128,8 +132,18 @@ static const char default_config[] =
 "command = 'Hex'\n"
 "key = 'shift+F3'\n"
 "\n"
-"# Filetypes: what Return or a double-click does with a file. First match wins;\n"
-"# files no filetype matches are read as text.\n"
+"[[hotkey]]\n"
+"command = 'CopyAs'\n"
+"key = 'shift+F5'\n"
+"\n"
+"[[hotkey]]\n"
+"command = 'MoveAs'\n"
+"key = 'shift+F6'\n"
+"\n"
+"# Filetypes: what Return or a double-click does with a file. First match wins.\n"
+"# Other files open with the program your desktop (TeraDesk, TOS) assigns to them,\n"
+"# pictures with zView, text in the viewer; for anything else Files asks, and can\n"
+"# add the program you choose here.\n"
 "\n"
 "[[filetype]]\n"
 "name = 'Programs'\n"
@@ -266,6 +280,9 @@ static void apply(int table, void *item, const char *key, Value *v)
         else if (!strcmp(key, "copy_dates")) cfg.copy_dates = b;
         else if (!strcmp(key, "show_hidden")) cfg.show_hidden = b;
         else if (!strcmp(key, "editor") && v->kind == V_STR) cfg.editor = v->s;
+        else if (!strcmp(key, "parent_entry")) cfg.parent_entry = b;
+        else if (!strcmp(key, "picture_viewer") && v->kind == V_STR) cfg.picture_viewer = v->s;
+        else if (!strcmp(key, "desktop_inf") && v->kind == V_STR) cfg.desktop_inf = v->s;
     } else if (table == 2) {    /* [bank] */
         if (!strcmp(key, "columns") && v->kind == V_NUM) cfg.columns = v->n;
     } else if (table == 3 || table == 4) {  /* [[button]] [[hotkey]] */
@@ -295,7 +312,7 @@ static int parse(const char *text_)
     line_no = 1;
     error = 0;
     memset(&cfg, 0, sizeof cfg);
-    cfg.confirm_delete = 1; cfg.copy_dates = 1; cfg.columns = 8; cfg.editor = "";
+    cfg.confirm_delete = 1; cfg.copy_dates = 1; cfg.columns = 8; cfg.editor = ""; cfg.parent_entry = 1;
     while (*p) {
         skip_ws(&p);
         if (*p == '#' || *p == '\r' || *p == '\n' || !*p) {
