@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VERSION "0.3.1"
+#define VERSION "0.4"
 #define MAXPATH 256
 #define MAXNAME 128
 
@@ -164,6 +164,20 @@ void find_files(void);
 void locate(void);
 void compare_listers(void);
 void compare_files(void);
+void compare_report(const char *a, const char *b, char *x, long nx, char *y, long ny);
+typedef struct { char *s; int len; unsigned long hash; } Line;
+Line *split_lines(char *buf, long len, int *count);   /* CR LF and LF alike */
+int  same_line(const Line *a, const Line *b);
+void resync(Line *a, int na, int i, Line *b, int nb, int j, int *k1, int *k2);
+int  binary_buf(const char *buf, long len);
+
+/* ---- the compare window (cmpview.c) -------------------------------------- */
+
+void cmpview_open(const char *a, const char *b, char *x, long nx, char *y, long ny);  /* takes x, y */
+int  cmpview_event(short *msg);
+int  cmpview_key(short key, short kstate);
+int  cmpview_click(short mx, short my);
+void cmpview_close(void);
 void sync_folders(void);
 void viewer_open(const char *path, int hex);
 int  viewer_event(short *msg);     /* handled a message for a viewer window? */

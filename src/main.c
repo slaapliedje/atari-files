@@ -231,6 +231,7 @@ static void handle_click(short mx, short my, int button, int clicks)
 {
     int part, b;
     Lister *l;
+    if (cmpview_click(mx, my)) return;
     if (win < 0 || wind_find(mx, my) != win) return;
     l = lister_at(mx, my, &part);
     if (l) {
@@ -264,7 +265,7 @@ void handle_key(short key, short kstate)
 {
     Lister *l = SRC;
     int scan = (key >> 8) & 0xff, ascii = key & 0xff, shift = kstate & 3, rows = lister_rows(l);
-    if (viewer_key(key, kstate)) return;
+    if (cmpview_key(key, kstate) || viewer_key(key, kstate)) return;
     if (key_command(key, kstate)) return;
     if (ascii == 17 && (kstate & 4)) { quit_requested = 1; return; }     /* ^Q */
     switch (scan) {
@@ -326,7 +327,7 @@ void handle_message(short *msg)
     }
     if (msg[0] == AP_TERM) { quit_requested = 1; return; }
     if (av_message(msg)) return;
-    if (msg[3] != win) { viewer_event(msg); return; }
+    if (msg[3] != win) { if (!cmpview_event(msg)) viewer_event(msg); return; }
     switch (msg[0]) {
     case WM_REDRAW: r.g_x = msg[4]; r.g_y = msg[5]; r.g_w = msg[6]; r.g_h = msg[7]; redraw_rect(win, &r); break;
     case WM_TOPPED: wind_set(win, WF_TOP, 0, 0, 0, 0); break;
@@ -415,6 +416,7 @@ int main(void)
     }
     av_exit();
     viewer_close_all();
+    cmpview_close();
     window_close();
     menu_bar(menu_tree, 0);
     v_clsvwk(vh);

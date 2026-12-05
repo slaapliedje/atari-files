@@ -15,6 +15,7 @@ sel A.TXT
 sel B.TXT
 cmd Compare
 shot cmptext
+wait 60
 key 01 1b
 cmd None
 echo -- compare binary: one in each lister
@@ -25,6 +26,7 @@ src L
 sel A.BIN
 cmd Compare
 shot cmpbin
+wait 60
 key 01 1b
 cmd None
 src R

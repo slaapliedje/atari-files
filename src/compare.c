@@ -255,9 +255,8 @@ static char *load_file(const char *path, long *len)
     return buf;
 }
 
-typedef struct { char *s; int len; unsigned long hash; } Line;
 
-static Line *split_lines(char *buf, long len, int *count)
+Line *split_lines(char *buf, long len, int *count)
 {
     int n = 0, cap = 256;
     long i = 0;
@@ -279,7 +278,7 @@ static Line *split_lines(char *buf, long len, int *count)
     return l;
 }
 
-static int same_line(Line *a, Line *b) { return a->hash == b->hash && a->len == b->len && !memcmp(a->s, b->s, a->len); }
+int same_line(const Line *a, const Line *b) { return a->hash == b->hash && a->len == b->len && !memcmp(a->s, b->s, a->len); }
 
 static long out_fh;
 static void ltoa_(long v, char *out)
@@ -305,24 +304,34 @@ static void put_lines(const char *mark, Line *l, int from, int count)
 /* Lines as a diff in the usual "12,13c12" form. Resyncs on the nearest point where
    two lines in a row agree again, looking up to LOOK lines ahead in each file. */
 #define LOOK 300
+
+/* From a[i] / b[j], which differ: how many lines of each to skip (*k1, *k2)
+   until they agree again (or to the ends). */
+void resync(Line *a, int na, int i, Line *b, int nb, int j, int *k1p, int *k2p)
+{
+    int d, k1 = -1, k2 = -1;
+    for (d = 1; d <= 2 * LOOK && k1 < 0; d++) {
+        int x;
+        for (x = 0; x <= d; x++) {
+            int y = d - x;
+            if (x > LOOK || y > LOOK) continue;
+            if (i + x > na || j + y > nb) continue;
+            if (i + x == na && j + y == nb) { k1 = x; k2 = y; break; }
+            if (i + x < na && j + y < nb && same_line(&a[i + x], &b[j + y]) &&
+                (i + x + 1 >= na || j + y + 1 >= nb || same_line(&a[i + x + 1], &b[j + y + 1]))) { k1 = x; k2 = y; break; }
+        }
+    }
+    if (k1 < 0) { k1 = na - i; k2 = nb - j; }   /* nothing lines up again */
+    *k1p = k1; *k2p = k2;
+}
+
 static int diff_lines(Line *a, int na, Line *b, int nb)
 {
     int i = 0, j = 0, hunks = 0;
     while (i < na || j < nb) {
-        int d, k1 = -1, k2 = -1;
+        int k1, k2;
         if (i < na && j < nb && same_line(&a[i], &b[j])) { i++; j++; continue; }
-        for (d = 1; d <= 2 * LOOK && k1 < 0; d++) {
-            int x;
-            for (x = 0; x <= d; x++) {
-                int y = d - x;
-                if (x > LOOK || y > LOOK) continue;
-                if (i + x > na || j + y > nb) continue;
-                if (i + x == na && j + y == nb) { k1 = x; k2 = y; break; }
-                if (i + x < na && j + y < nb && same_line(&a[i + x], &b[j + y]) &&
-                    (i + x + 1 >= na || j + y + 1 >= nb || same_line(&a[i + x + 1], &b[j + y + 1]))) { k1 = x; k2 = y; break; }
-            }
-        }
-        if (k1 < 0) { k1 = na - i; k2 = nb - j; }   /* nothing lines up again */
+        resync(a, na, i, b, nb, j, &k1, &k2);
         hunks++;
         if (k1 && k2) { put_range(i, k1); put("c"); put_range(j, k2); }
         else if (k1) { put_range(i, k1); put("d"); put_range(j - 1 < 0 ? 0 : j - 1, 1); }
@@ -337,7 +346,7 @@ static int diff_lines(Line *a, int na, Line *b, int nb)
     return hunks;
 }
 
-static int binary_buf(const char *buf, long len)
+int binary_buf(const char *buf, long len)
 {
     long i, odd = 0, n = len < 4096 ? len : 4096;
     for (i = 0; i < n; i++) {
@@ -387,7 +396,7 @@ static void hex_row(long off, const char *a, long na, const char *b, long nb)
 
 void compare_files(void)
 {
-    char a[MAXPATH], b[MAXPATH], report[MAXPATH], num[16], num2[16], summary[200];
+    char a[MAXPATH], b[MAXPATH], num[16], summary[200];
     char *x, *y;
     long nx, ny, i, first = -1, diffs = 0;
     if (!files_chosen(a, b)) {
@@ -416,9 +425,20 @@ void compare_files(void)
         free(x); free(y);
         return;
     }
+    cmpview_open(a, b, x, nx, y, ny);   /* the window keeps both buffers */
+}
+
+/* The differences as a text report (FILESCMP.TXT next to FILES.PRG), opened in
+   the viewer: the compare window's Report button. */
+void compare_report(const char *a, const char *b, char *x, long nx, char *y, long ny)
+{
+    char report[MAXPATH], num[16], num2[16], summary[200];
+    long i, first = -1, diffs = 0;
+    for (i = 0; i < nx && i < ny; i++) if (x[i] != y[i]) { if (first < 0) first = i; diffs++; }
+    if (first < 0) first = nx < ny ? nx : ny;
     path_join(report, app_dir, "FILESCMP.TXT");
     out_fh = Fcreate(report, 0);
-    if (out_fh < 0) { alertf(1, "[ OK ]", "Can't create|%s", report); free(x); free(y); return; }
+    if (out_fh < 0) { alertf(1, "[ OK ]", "Can't create|%s", report); return; }
     put("Comparing\r\n< "); put(a); put("\r\n> "); put(b); put("\r\n\r\n");
     if (!binary_buf(x, nx) && !binary_buf(y, ny)) {
         int la, lb, hunks;
@@ -457,7 +477,6 @@ void compare_files(void)
         fmt_long(num, first); scat(summary, " first ", sizeof summary); scat(summary, num, sizeof summary);
     }
     Fclose(out_fh);
-    free(x); free(y);
 #ifdef FILES_TEST
     nf_print(summary);
 #endif

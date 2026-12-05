@@ -56,5 +56,8 @@
    redrawing its windows during a copy, so other programs' windows can be
    moved over it under MiNT/MagiC; the buttons act when the mouse button is
    released over them, as GEM buttons do.
-4. **Next.** Saving the lister paths, popup menus of filetype actions,
+4. ✅ **v0.4** A compare window like Total Commander's: two files side by
+   side, text lined up line by line or hex, differences marked, jumping
+   between them; the `diff` list is still there as a report.
+5. **Next.** Saving the lister paths, popup menus of filetype actions,
    searching inside archives.

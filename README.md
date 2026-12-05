@@ -10,7 +10,7 @@ bank, placeholder commands, filetypes and TOML config.
   **FreeMiNT/XaAES** and **MagiC**. Tested on TOS 1.04 (Mega ST),
   2.06 (Mega STE), 3.06 (TT), 4.04 and 5.00 (Falcon and TT), FreeMiNT 1.19
   + XaAES, MagiC 6.2 and MagiC 6.3, in mono, ST medium and TT medium.
-- About 145 KB; fine on a 1 MB ST.
+- About 155 KB; fine on a 1 MB ST.
 
 ## Using it
 
@@ -57,10 +57,20 @@ copied. Moves on the same drive are renames.
 **Compare** compares files instead of folders when you select two files in
 SOURCE, or one in each lister (**Tools → Compare Files** also takes the
 SOURCE file and DEST's file of the same name). Identical files just say so.
-Text files get a line-by-line list of differences in the usual `diff` form
-(`2c2`, `< old`, `> new`; CR LF and LF count as the same). Other files get
-their sizes, how many bytes differ, and a hex listing of the rows that
-differ, with `^^` under each changed byte.
+Otherwise the **compare window** shows both files side by side:
+
+- **Text files** line by line, with the lines lined up: a changed line has
+  its number inverted and the changed part marked, and a line that is only
+  in one file faces a hatched gap in the other. CR LF and LF count as the
+  same. The info line counts same, changed, added and deleted lines.
+- **Other files** as hex and ASCII (8 bytes a row, 16 on a wide screen),
+  with each differing byte marked.
+
+Marked text is red in colour modes and inverted in monochrome. The buttons
+(or keys) are **First**, **Prev** (P), **Next** (N), **Last**, **Hex**/**Text**
+(H: a text file in hex), and **Report** (R: the old `diff`-style list,
+`FILESCMP.TXT`, in the viewer). Arrows, Shift-arrows, Space and Clr/Home
+scroll both sides together; Esc closes.
 
 ## Opening files
 
