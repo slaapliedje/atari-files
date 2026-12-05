@@ -10,7 +10,7 @@ bank, placeholder commands, filetypes and TOML config.
   **FreeMiNT/XaAES** and **MagiC**. Tested on TOS 1.04 (Mega ST),
   2.06 (Mega STE), 3.06 (TT), 4.04 and 5.00 (Falcon and TT), FreeMiNT 1.19
   + XaAES, MagiC 6.2 and MagiC 6.3, in mono, ST medium and TT medium.
-- About 135 KB; fine on a 1 MB ST.
+- About 145 KB; fine on a 1 MB ST.
 
 ## Using it
 

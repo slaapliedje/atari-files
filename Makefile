@@ -30,4 +30,13 @@ build:
 clean:
 	rm -rf build
 
-.PHONY: all test clean
+# Release archive: FILES.PRG plus the README as an Atari text file (CR LF, 8.3 names).
+VER = $(shell sed -n 's/^\#define VERSION "\(.*\)"/\1/p' src/files.h)
+dist: build/FILES.PRG
+	rm -rf build/dist && mkdir -p build/dist/FILES
+	cp build/FILES.PRG build/dist/FILES/
+	sed 's/$$/\r/' README.md > build/dist/FILES/README.TXT
+	cd build/dist && zip -qrX ../FILES-$(VER).ZIP FILES
+	@ls -l build/FILES-$(VER).ZIP | awk '{print $$NF ": " $$5 " bytes"}'
+
+.PHONY: all test clean dist
