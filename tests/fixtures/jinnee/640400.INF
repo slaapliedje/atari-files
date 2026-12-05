@@ -1,0 +1,6 @@
+; Jinnee 2.5 style settings for the tests (written for Files, not copied from Jinnee)
+
+; *** Applications ***
+#Editor False Never Progpath False "" False False False False False Progpath "" "" "" "" False False False
+#Application False Ask VA_START False "" False False False False False Progpath "C:\BIN\VIEWER.PRG" "*.MSA,*.DIM" "*.ST" "-q /2Fx" False False False
+#Application False Never Off False "" False False False False False Progpath "C:\BIN\NEOVIEW.PRG" "*" "" "" False False False

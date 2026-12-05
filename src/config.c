@@ -18,7 +18,7 @@ static const char default_config[] =
 "parent_entry = true      # a '..' row at the top of each folder\n"
 "picture_viewer = ''      # e.g. 'C:\\ZVIEW\\ZVIEW.APP'; empty: Files looks for zView\n"
 "desktop_inf = ''         # your desktop's settings, if Files doesn't find them:\n"
-"                         # teradesk.inf, thing.inf, NEODESK?.INF, APPLICAT.DAT or NEWDESK.INF\n"
+"                         # teradesk.inf, thing.inf, NEODESK?.INF, APPLICAT.DAT, JINNEE.INF or NEWDESK.INF\n"
 "\n"
 "[bank]\n"
 "columns = 8\n"

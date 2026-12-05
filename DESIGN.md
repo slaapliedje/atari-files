@@ -24,7 +24,9 @@
   else's; Files receives GEM drag & drop too. Program assignments are read
   from each desktop's own file, following its source code: TeraDesk
   `teradesk.inf`, Thing `thing.inf` (`APPL` lines), NeoDesk `NEODESK?.INF`
-  (`APPLIC2`), MagiC's binary `APPLICAT.DAT`, and the TOS desktop's buffer
+  (`APPLIC2`), MagiC's binary `APPLICAT.DAT`, Jinnee `JINNEE.INF`
+  (`#Application` lines; Jinnee's source is lost, so the format was read from
+  its save routine), and the TOS desktop's buffer
   (`shel_get`) or INF file. When the matching desktop is running it opens the
   file (`AV_STARTPROG`); Files never hands it a file with no assignment,
   since TeraDesk would show it in its own text window. Floppies and
@@ -48,7 +50,7 @@
    desktop (AV) and other programs (GEM drag & drop), and receiving drops;
    VA_START. `FILES.CFG` is found next to the program even when a
    multitasking AES has changed the current folder.
-3. ✅ **v0.3** Thing, NeoDesk and MagxDesk (APPLICAT.DAT) assignments;
+3. ✅ **v0.3** Thing, NeoDesk, MagxDesk (APPLICAT.DAT) and Jinnee assignments;
    assignments to missing programs are skipped.
 4. **Next.** Saving the lister paths, popup menus of filetype actions,
-   searching inside archives, Jinnee's settings.
+   searching inside archives.

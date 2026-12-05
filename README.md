@@ -75,6 +75,7 @@ Double-click or Return on a file uses, in order:
    | Thing | `thing.inf` (open masks, then view masks) | `$THINGDIR`, `$HOME\defaults\Thing.cnf`, `$HOME`, `C:\THING` |
    | NeoDesk | `NEODESKH/M/L.INF` | `$NEOPATH`, `\NEODESK4`, `\NEODESK` |
    | MagxDesk | `APPLICAT.DAT` (MagiC) | `\GEMSYS\GEMDESK` |
+   | Jinnee | `640400.I1`, `640400.INF`, `JINNEE.I1`, `JINNEE.INF` (for the resolution in use; open masks, then view masks) | `$JINNEEPATH`, `$HOME\DEFAULTS\JINNEE`, `\JINNEE` |
    | TOS, EmuTOS | the desktop's own copy (`shel_get`), `NEWDESK.INF`, `DESKTOP.INF`, `EMUDESK.INF` | the boot drive |
 
    When that desktop is running, Files asks it to open the file (TeraDesk,

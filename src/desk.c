@@ -682,9 +682,60 @@ static int magic_lookup(const char *dat, const char *name, char *app)
     return found;
 }
 
-enum { D_TERADESK, D_THING, D_NEODESK, D_MAGXDESK, D_TOS, D_COUNT };
-static const char *desk_names[] = { "TERADESK", "THING", "NEODESK", "MAGXDESK", "DESKTOP" };
-static const char *desk_aes[] = { "DESKTOP ", "THING   ", "NEODESK ", "MAGXDESK", 0 };
+/* JINNEE.INF (Jinnee 2.5; its source is lost, so this follows its binary):
+     #Application False Ask VA_START False "" False False False False False Progpath
+                  "C:\ZVIEW\ZVIEW.APP" "*.TGA,*.GIF" "*.PI?" "" False False False
+   The quoted fields are, in order: shortcut key, program, masks to open, masks
+   to view (Alternate-double-click), command line. In strings Jinnee writes
+   "//" for '/' and "/XX" (hex) for control characters and '"'. */
+static int jinnee_strings(const char *line, char out[][MAXPATH], int max)
+{
+    int n = 0;
+    while (*line && n < max) {
+        int k = 0;
+        if (*line++ != '"') continue;
+        while (*line && *line != '"') {
+            char c = *line++;
+            if (c == '/') {
+                if (*line == '/') { c = '/'; line++; }
+                else if (line[0] && line[1]) {
+                    int i, v = 0;
+                    for (i = 0; i < 2; i++) { char h = *line++; v = v * 16 + (h <= '9' ? h - '0' : (h | 32) - 'a' + 10); }
+                    c = v;
+                }
+            }
+            if (k < MAXPATH - 1) out[n][k++] = c;
+        }
+        if (*line) line++;
+        out[n++][k] = 0;
+    }
+    return n;
+}
+
+static int jinnee_lookup(const char *inf, const char *name, char *app)
+{
+    long len;
+    char *buf = read_text(inf, &len), *p, (*q)[MAXPATH], line[1024];
+    int pass, found = 0;
+    if (!buf) return 0;
+    if (!(q = malloc(5 * MAXPATH))) { free(buf); return 0; }
+    for (pass = 0; pass < 2 && !found; pass++)          /* open masks, then view masks */
+        for (p = buf; *p && !found; ) {
+            int n = 0;
+            while (*p && *p != '\n' && *p != '\r' && n < (int)sizeof line - 1) line[n++] = *p++;
+            while (*p == '\n' || *p == '\r') p++;
+            line[n] = 0;
+            if (strncmp(line, "#Application ", 13) || jinnee_strings(line + 13, q, 5) < 4) continue;
+            if (*q[1] && masks_match(q[2 + pass], name)) { scpy(app, q[1], MAXPATH); found = 1; }
+        }
+    free(q);
+    free(buf);
+    return found;
+}
+
+enum { D_TERADESK, D_THING, D_NEODESK, D_MAGXDESK, D_JINNEE, D_TOS, D_COUNT };
+static const char *desk_names[] = { "TERADESK", "THING", "NEODESK", "MAGXDESK", "JINNEE", "DESKTOP" };
+static const char *desk_aes[] = { "DESKTOP ", "THING   ", "NEODESK ", "MAGXDESK", "JINNEE  ", 0 };
 
 /* "$VAR" as an X:\ path ending in \ ("/root" -> "U:\root\"); 0 if unset. */
 static int env_dir(const char *var, char *out)
@@ -714,8 +765,9 @@ static int first_existing(char *out, const char **dirs, int ndirs, const char **
 
 /* Where each desktop keeps its assignments (see its source: TeraDesk main.c,
    Thing MAIN.C, NeoDesk NEODESK1.C, MagxDesk DEFAULTS.C). */
-static int find_desk_file(int which, char *out)
+static int find_desk_file(int which, char *out_path)
 {
+    char *out = out_path;
     char home[MAXPATH], extra[MAXPATH], boot[4] = "C:\\";
     const char *dirs[8];
     int n = 0;
@@ -750,6 +802,36 @@ static int find_desk_file(int which, char *out)
         dirs[n++] = d1; dirs[n++] = d2; dirs[n++] = "C:\\NEODESK4\\"; dirs[n++] = "C:\\NEODESK\\";
         return first_existing(out, dirs, n, scr_h >= 400 ? hi : lo);
     }
+    case D_JINNEE: {
+        /* <width><height>.I<planes>, <width><height>.INF, JINNEE.I<planes>, JINNEE.INF */
+        static char names[4][16], d1[MAXPATH], d2[MAXPATH], home2[MAXPATH];
+        static const char *f[5];
+        short out[57], planes;
+        char num[8];
+        vq_extnd(vh, 1, out);
+        planes = out[4];
+        num[0] = '0' + (planes / 10 % 10); num[1] = '0' + planes % 10; num[2] = 0;
+        {
+            char wh[16], t[8];
+            int v, k, i;
+            wh[0] = 0;
+            for (i = 0; i < 2; i++) {          /* "%d%d" of width and height: 640400 */
+                v = i ? scr_h : scr_w; k = 0;
+                do { t[k++] = '0' + v % 10; v /= 10; } while (v && k < 6);
+                while (k) { char c[2] = { t[--k], 0 }; scat(wh, c, 16); }
+            }
+            scpy(names[0], wh, 16); scat(names[0], ".I", 16); scat(names[0], planes < 10 ? num + 1 : num, 16);
+            scpy(names[1], wh, 16); scat(names[1], ".INF", 16);
+        }
+        scpy(names[2], "JINNEE.I", 16); scat(names[2], planes < 10 ? num + 1 : num, 16);
+        scpy(names[3], "JINNEE.INF", 16);
+        f[0] = names[0]; f[1] = names[1]; f[2] = names[2]; f[3] = names[3]; f[4] = 0;
+        if (env_dir("JINNEEPATH", extra)) dirs[n++] = extra;
+        if (env_dir("HOME", home)) { path_join(home2, home, "DEFAULTS\\JINNEE\\"); dirs[n++] = home2; }
+        path_join(d1, boot, "JINNEE\\"); path_join(d2, boot, "GEMSYS\\JINNEE\\");
+        dirs[n++] = d1; dirs[n++] = d2; dirs[n++] = "C:\\JINNEE\\";
+        return first_existing(out_path, dirs, n, f);
+    }
     case D_MAGXDESK: {
         static const char *f[] = { "APPLICAT.DAT", 0 };
         static char d1[MAXPATH];
@@ -779,6 +861,7 @@ static int desk_lookup(int which, const char *file, const char *name, char *app)
     case D_THING: r = thing_lookup(file, name, app); break;
     case D_NEODESK: r = neodesk_lookup(file, name, app); break;
     case D_MAGXDESK: r = magic_lookup(file, name, app); break;
+    case D_JINNEE: r = jinnee_lookup(file, name, app); break;
     }
     return r && usable(app);
 }
@@ -791,6 +874,7 @@ static int desk_kind(const char *file)
     if (!istrcmp_prefix(b, "thing")) return D_THING;
     if (!istrcmp_prefix(b, "neodesk")) return D_NEODESK;
     if (!istrcmp_prefix(b, "applicat")) return D_MAGXDESK;
+    if (!istrcmp_prefix(b, "jinnee") || (b[0] >= '0' && b[0] <= '9')) return D_JINNEE;
     return D_TOS;
 }
 

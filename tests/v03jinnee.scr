@@ -1,0 +1,11 @@
+# Jinnee's settings (run with --put tests/fixtures/jinnee/640400.INF=JINNEE\640400.INF
+#   --put tests/fixtures/jinnee/JINNEE.INF=JINNEE\JINNEE.INF, in 640x400 mono)
+go C:\PICS
+echo -- 640400.INF beats JINNEE.INF: *.MSA opens with VIEWER.PRG
+open DISK.MSA
+echo -- view masks when nothing opens it: *.ST
+open GAME.ST
+echo -- the '*' program doesn't claim everything
+choice 4
+open DATA.XYZ
+quit
