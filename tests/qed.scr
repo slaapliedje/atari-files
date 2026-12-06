@@ -1,0 +1,27 @@
+# Edit in the compare window with a real QED (single-tasking TOS)
+# Needs QED unpacked somewhere: --put PATH/qed=QED --put NEWDESK.INF with *.TXT -> C:\QED\QED.APP
+go C:\CMP
+sel A.TXT
+sel B.TXT
+cmd Compare
+wait 30
+shot qe-before
+wait 30
+key 0f 09
+exec real
+hostafter 10 hatari-shortcut screenshot
+hostafter 11 hatari-event keypress z
+hostafter 11.5 hatari-event keypress z
+hostafter 12.5 hatari-event keydown 29
+hostafter 12.7 hatari-event keypress 31
+hostafter 12.9 hatari-event keyup 29
+hostafter 14 hatari-shortcut screenshot
+hostafter 15 hatari-event keydown 29
+hostafter 15.2 hatari-event keypress 16
+hostafter 15.4 hatari-event keyup 29
+key 12 65
+exec off
+wait 60
+shot qe-after
+wait 30
+quit

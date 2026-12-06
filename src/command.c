@@ -311,11 +311,13 @@ int run_program(const char *prog, const char *args, int run)
     }
     tail[0] = len;
     strcpy(tail + 1, args);
-    if (SRC->mode == L_DIR) set_dir(SRC->path);
-    else { char dir[MAXPATH]; path_dir(dir, prog); set_dir(dir); }
+    /* GEM programs start in their own folder, as from the desktop (they load their
+       .RSC from there); command-line tools in SOURCE's, for relative names. */
+    if (!gem && SRC->mode == L_DIR) set_dir(SRC->path);
+    else if (strchr(prog, '\\')) { char dir[MAXPATH]; path_dir(dir, prog); set_dir(dir); }
 #ifdef FILES_TEST
     { char t[300]; scpy(t, "EXEC ", sizeof t); scat(t, prog, sizeof t); scat(t, " ", sizeof t); scat(t, args, sizeof t); nf_print(t); }
-    if (run != RUN_OUTPUT) return 1;
+    if (run != RUN_OUTPUT && !test_real_exec) return 1;
 #endif
     if (multitask && run == RUN_NORMAL) {
         r = shel_write(1, gem, has_magic ? SHW_PARALLEL : 1, prog, tail);
@@ -342,6 +344,7 @@ int run_program(const char *prog, const char *args, int run)
     }
     /* Single-tasking TOS: hand the screen over, then take it back. */
     viewer_close_all();
+    cmpview_hide();
     window_close();
     menu_bar(menu_tree, 0);
     if (!gem) {
@@ -358,6 +361,7 @@ int run_program(const char *prog, const char *args, int run)
     menu_bar(menu_tree, 1);
     form_dial(FMD_FINISH, 0, 0, 0, 0, desk_x, desk_y, desk_w, desk_h);
     window_open();
+    cmpview_show();
     reload_both();
     if (r < 0) alertf(1, "[ OK ]", "Couldn't run|%s|(error %ld)", prog, r);
     return r >= 0;

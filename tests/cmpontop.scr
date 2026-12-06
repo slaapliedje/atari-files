@@ -1,0 +1,21 @@
+# A file changed on disk while the compare window is open (an editor in parallel)
+wait 40
+go C:\CMP
+sel A.TXT
+sel B.TXT
+cmd Compare
+wait 30
+append C:\CMP\B.TXT appended by an editor
+wait 10
+ontop
+wait 30
+shot ot-after
+wait 30
+echo -- with an unsaved copy in it: asks, Keep Mine
+key 34 3e
+append C:\CMP\B.TXT once more
+wait 10
+choice 2
+ontop
+wait 30
+quit

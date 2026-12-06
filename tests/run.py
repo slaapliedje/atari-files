@@ -21,7 +21,7 @@ p.add_argument('--timeout', type=float, default=120)
 p.add_argument('--hatari-arg', action='append', default=[], help='extra Hatari option (repeatable), e.g. --hatari-arg=--cpulevel=4')
 p.add_argument('--keep', action='store_true', help="don't rebuild the drive")
 p.add_argument('--second', default='', help='MiNT only: also run a second Files (C:\\TWO) with this script')
-p.add_argument('--put', action='append', default=[], help='copy a file onto C: (local=PATH\\ON\\C), repeatable')
+p.add_argument('--put', action='append', default=[], help='copy a file or folder onto C: (local=PATH\\ON\\C), repeatable')
 p.add_argument('--mint', default=os.environ.get('FILES_MINT', ''),
                help='unpacked FreeMiNT bootable snapshot (auto/, mint/): boots MiNT + XaAES, which runs Files')
 p.add_argument('--magic-rom', default=os.environ.get('FILES_MAGIC_ROM', ''),
@@ -53,7 +53,8 @@ for spec in a.put:   # --put local=DRIVE\PATH
     src_, dst_ = spec.split('=', 1)
     dst_ = os.path.join(drive, *dst_.replace('\\', '/').strip('/').split('/'))
     os.makedirs(os.path.dirname(dst_), exist_ok=True)
-    shutil.copy(src_, dst_)
+    if os.path.isdir(src_): shutil.copytree(src_, dst_, dirs_exist_ok=True)   # a whole folder
+    else: shutil.copy(src_, dst_)
 shutil.copy(a.script, os.path.join(drive, 'FILESTST.SCR'))
 if a.mint:
     for d in ('auto', 'mint'):
@@ -121,6 +122,7 @@ def send(cmd): ctl.sendall((cmd + '\n').encode())
 
 deadline = time.time() + a.timeout
 ok = False
+later = []   # (when, command): HOSTAFTER lines, for programs that run while Files waits
 os.set_blocking(proc.stdout.fileno(), False)
 buf = ''
 while time.time() < deadline:
@@ -142,7 +144,14 @@ while time.time() < deadline:
             if grabs: os.replace(grabs[-1], os.path.join(shots, name + '.png'))
         if line.startswith('T: HOST '):   # pass a command to Hatari (e.g. a key press for another program)
             send(line[8:].strip())
+        if line.startswith('T: HOSTAFTER '):   # HOSTAFTER seconds command
+            secs, cmd = line[13:].strip().split(' ', 1)
+            later.append((time.time() + float(secs), cmd))
         if line.startswith('T: DONE'): ok = True
+    for item in [x for x in later if x[0] <= time.time()]:
+        later.remove(item)
+        print('(host) ' + item[1])
+        send(item[1])
     if ok or proc.poll() is not None: break
     time.sleep(0.05)
 if not ok:   # see where it got stuck

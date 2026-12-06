@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VERSION "0.5"
+#define VERSION "0.5.1"
 #define MAXPATH 256
 #define MAXNAME 128
 
@@ -181,6 +181,8 @@ int  cmpview_event(short *msg);
 int  cmpview_key(short key, short kstate);
 int  cmpview_click(short mx, short my);
 void cmpview_close(void);
+void cmpview_hide(void);          /* around a single-tasking launch */
+void cmpview_show(void);
 void sync_folders(void);
 void viewer_open(const char *path, int hex);
 int  viewer_event(short *msg);     /* handled a message for a viewer window? */
@@ -242,6 +244,7 @@ int  test_step(void);          /* 1 while the script is running */
 int  test_answer(char *buf, int maxlen); /* queued prompt answer */
 int  test_choice(void);        /* queued button choice, or 0 */
 void test_dump(void);
+extern int test_real_exec;      /* really start programs (exec real) */
 extern int test_real_ui;       /* show real dialogs (and screenshot them) instead of answering */
 #endif
 

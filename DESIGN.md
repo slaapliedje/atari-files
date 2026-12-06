@@ -62,5 +62,9 @@
 5. ✅ **v0.5** Copying differences from one side to the other, Undo, Save
    (with `.BAK`), and Edit in the editor set up for the file type or `.TXT`;
    files changed by the editor are read again.
+   **v0.5.1** GEM programs start in their own folder (QED and others found no
+   resource file when started from Files); on single-tasking TOS the compare
+   window steps aside while the editor runs and comes back on top. Tried with
+   a real QED (freemint snapshot) on TOS 2.06.
 6. **Next.** Saving the lister paths, popup menus of filetype actions,
    searching inside archives.

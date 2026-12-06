@@ -23,7 +23,7 @@ void nf_print(const char *text)
     nf_call(nf_stderr, line);
 }
 
-int test_real_ui;
+int test_real_ui, test_real_exec;
 static char *script, *pos;
 static char answers[64][MAXPATH];
 static int nanswers, next_answer, choices[64], nchoices, next_choice, waiting;
@@ -187,6 +187,21 @@ int test_step(void)
     else if (!strcmp(line, "host")) { char t[MAXPATH]; scpy(t, "HOST ", MAXPATH); scat(t, arg, MAXPATH); nf_print(t); }
     else if (!strcmp(line, "exists")) { char t[MAXPATH]; scpy(t, path_exists(arg) ? "EXISTS " : "MISSING ", MAXPATH); scat(t, arg, MAXPATH); nf_print(t); }
     else if (!strcmp(line, "ui")) test_real_ui = !strcmp(arg, "real");
+    else if (!strcmp(line, "append")) {       /* append PATH TEXT: change a file behind Files' back */
+        char *text_ = strchr(arg, ' ');
+        long fh;
+        if (text_) *text_++ = 0;
+        fh = Fopen(arg, 1);
+        if (fh >= 0) { Fseek(0, fh, 2); Fwrite(fh, strlen(text_ ? text_ : ""), text_ ? text_ : ""); Fwrite(fh, 2, "\r\n"); Fclose(fh); }
+    }
+    else if (!strcmp(line, "ontop")) {        /* what XaAES/MagiC send when a window is in front again */
+        short m[8], top, d;
+        wind_get(0, WF_TOP, &top, &d, &d, &d);
+        m[0] = 31; m[1] = apid; m[2] = 0; m[3] = top; m[4] = m[5] = m[6] = m[7] = 0;
+        appl_write(apid, 16, m);
+    }
+    else if (!strcmp(line, "exec")) test_real_exec = !strcmp(arg, "real");
+    else if (!strcmp(line, "hostafter")) { char t[MAXPATH]; scpy(t, "HOSTAFTER ", MAXPATH); scat(t, arg, MAXPATH); nf_print(t); }
     else if (!strcmp(line, "dump")) test_dump();
     else if (!strcmp(line, "shot")) { char t[80]; scpy(t, "SHOT ", 80); scat(t, arg, 80); nf_print(t); waiting = 25; }
     else if (!strcmp(line, "wait")) waiting = atoi(arg);

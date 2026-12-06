@@ -691,6 +691,30 @@ void cmpview_close(void)
     memset(&C, 0, sizeof C);
 }
 
+/* Single-tasking TOS starting a program: the window steps aside (freeing its
+   AES window) and comes back on top afterwards, with everything kept. */
+static GRECT hidden;
+void cmpview_hide(void)
+{
+    if (C.handle <= 0) return;
+    wind_get(C.handle, WF_CURRXYWH, &hidden.g_x, &hidden.g_y, &hidden.g_w, &hidden.g_h);
+    wind_close(C.handle);
+    wind_delete(C.handle);
+    C.handle = -1;
+}
+
+void cmpview_show(void)
+{
+    if (C.handle != -1) return;
+    C.handle = wind_create(NAME | CLOSER | FULLER | MOVER | SIZER | INFO | UPARROW | DNARROW | VSLIDE |
+                           LFARROW | RTARROW | HSLIDE, desk_x, desk_y, desk_w, desk_h);
+    if (C.handle < 0) { C.handle = 0; cmpview_close(); return; }
+    wind_set_str(C.handle, WF_NAME, C.title);
+    set_info();
+    wind_open(C.handle, hidden.g_x, hidden.g_y, hidden.g_w, hidden.g_h);
+    refresh();
+}
+
 static void close_window(void)
 {
     if (!ask_save(1)) return;
