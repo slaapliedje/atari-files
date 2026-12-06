@@ -1,0 +1,38 @@
+# Changes
+
+## 0.6 (2026-12-05)
+
+Everything since 0.3, in one release.
+
+**Compare files**
+- Compare on two files opens a compare window: both files side by side.
+  Text files line by line with the lines lined up (changed lines have their
+  number inverted and the changed part marked; a line only in one file faces
+  a hatched gap). Other files as hex + ASCII with each differing byte marked.
+  Red in colour modes, inverted in monochrome.
+- First / Prev / Next / Last jump between differences (N, P).
+- Copy the current difference to the left or right file (`<`, `>`), Undo
+  (up to 16), Save (the old file is kept as NAME.BAK; line ends kept).
+- Edit opens a side in your editor: the program for that file type (a
+  `[[filetype]]` or your desktop's assignment), then whatever opens .TXT,
+  then `editor =`, otherwise it asks. Changed files are read again when you
+  come back.
+- Report still gives the `diff`-style list (FILESCMP.TXT).
+
+**Fixes**
+- Moving another program's window over Files during a copy (XaAES, MagiC)
+  no longer leaves trails: the progress box is a window of its own and Files
+  keeps redrawing while it works.
+- Buttons act when the mouse button is released over them, like GEM buttons.
+- GEM programs started from Files start in their own folder, as from the
+  desktop (some, like QED, couldn't find their resource file before).
+- The progress box's file name no longer overprints the previous one.
+
+## 0.3
+
+Thing, NeoDesk, MagxDesk (APPLICAT.DAT) and Jinnee program assignments.
+
+## 0.2
+
+"..", Copy As / Move As, Compare Files, opening files with the desktop's
+programs and zView, drag and drop to and from the desktop and other programs.

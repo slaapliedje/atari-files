@@ -66,5 +66,6 @@
    resource file when started from Files); on single-tasking TOS the compare
    window steps aside while the editor runs and comes back on top. Tried with
    a real QED (freemint snapshot) on TOS 2.06.
+   **v0.6** Release of all the above (CHANGES.md).
 6. **Next.** Saving the lister paths, popup menus of filetype actions,
    searching inside archives.
