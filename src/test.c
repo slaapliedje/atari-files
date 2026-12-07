@@ -208,7 +208,7 @@ int test_step(void)
         char *w = strchr(arg, ' ');
         int button = strstr(arg, "right") ? 2 : 1, clicks = strstr(arg, "double") ? 2 : 1;
         short x, y;
-        if (w && !strncmp(w + 1, "path", 4)) { x = l->path_r.g_x + l->path_r.g_w / 2; y = l->path_r.g_y + l->path_r.g_h / 2; }
+        if (w && !strncmp(w + 1, "path", 4)) { x = l->path_r.g_x + 2 * cw; y = l->path_r.g_y + l->path_r.g_h / 2; }   /* on the SOURCE/DEST tag */
         else { x = l->list_r.g_x + l->list_r.g_w / 2; y = l->list_r.g_y + (w ? atoi(w + 5) : 0) * ch + ch / 2; }
         test_click(x, y, button, clicks);
         nf_print(src ? "SRC R" : "SRC L");

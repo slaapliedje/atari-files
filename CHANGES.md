@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.6.1 (2026-12-07)
 
 - Only a click on a lister's SOURCE/DEST bar makes it SOURCE, as in
   Directory Opus. You can browse and select in the DEST lister without
