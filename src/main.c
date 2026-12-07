@@ -235,8 +235,9 @@ static void handle_click(short mx, short my, int button, int clicks)
     if (win < 0 || wind_find(mx, my) != win) return;
     l = lister_at(mx, my, &part);
     if (l) {
-        int index = l == &listers[1];
-        if (index != src) set_source(index);
+        /* Opus style: only the SOURCE/DEST bar swaps sides; either list can be
+           browsed and selected without changing which one commands act on. */
+        if (part == 2 && button == 1) set_source(l == &listers[1]);
         if (part == 0) click_rows(l, my, clicks, button);
         else if (part == 1) drag_bar(l, my);
         else if (part == 2 && button == 2) lister_parent(l);
@@ -250,6 +251,10 @@ static void handle_click(short mx, short my, int button, int clicks)
         if (bank_track(b) && text_) run_command(text_, c->run);   /* on release, over the button */
     }
 }
+
+#ifdef FILES_TEST
+void test_click(short x, short y, int button, int clicks) { handle_click(x, y, button, clicks); }
+#endif
 
 static void move_cursor(Lister *l, int to)
 {

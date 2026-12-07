@@ -1,0 +1,17 @@
+echo source switching
+go C:\DOCS
+src R
+go C:\
+src L
+# clicks in the DEST list select there but leave SOURCE alone
+click R row 1
+click R row 2
+click R row 1 double
+click L row 1
+# the bar at the top swaps
+click R path
+click L row 1
+click L path
+shot source
+wait 60
+quit

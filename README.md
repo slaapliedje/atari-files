@@ -24,7 +24,7 @@ the first time.
 | Double-click, Return | Enter a folder, or open a file (see *Opening files*) |
 | `..` at the top, Backspace | Parent folder (turn the row off with `parent_entry = false`) |
 | Right-click a folder | Open it in the other lister |
-| Click a lister | Makes it SOURCE; the other is DEST |
+| Click the SOURCE/DEST bar | Makes that lister SOURCE. Browsing and selecting in the DEST lister leaves it DEST; dragging files out of a lister or opening a file there makes it SOURCE |
 | Right-click the path bar, Backspace | Parent folder (from a drive's root: the drive list) |
 | Double-click the path bar | Type a path |
 | Tab | Swap SOURCE and DEST |

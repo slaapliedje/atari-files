@@ -81,6 +81,7 @@ static void dump_lister(int i)
     }
 }
 
+void test_click(short x, short y, int button, int clicks);
 void test_dump(void) { dump_lister(0); dump_lister(1); }
 
 static int hexval(const char *s) { int v = 0; while (*s) { char c = *s++; v = v * 16 + (c <= '9' ? c - '0' : (c | 32) - 'a' + 10); if (*s == ' ') break; } return v; }
@@ -202,6 +203,16 @@ int test_step(void)
     }
     else if (!strcmp(line, "exec")) test_real_exec = !strcmp(arg, "real");
     else if (!strcmp(line, "hostafter")) { char t[MAXPATH]; scpy(t, "HOSTAFTER ", MAXPATH); scat(t, arg, MAXPATH); nf_print(t); }
+    else if (!strcmp(line, "click")) {        /* click L|R row N|path [right|double] */
+        Lister *l = &listers[arg[0] == 'R' || arg[0] == 'r'];
+        char *w = strchr(arg, ' ');
+        int button = strstr(arg, "right") ? 2 : 1, clicks = strstr(arg, "double") ? 2 : 1;
+        short x, y;
+        if (w && !strncmp(w + 1, "path", 4)) { x = l->path_r.g_x + l->path_r.g_w / 2; y = l->path_r.g_y + l->path_r.g_h / 2; }
+        else { x = l->list_r.g_x + l->list_r.g_w / 2; y = l->list_r.g_y + (w ? atoi(w + 5) : 0) * ch + ch / 2; }
+        test_click(x, y, button, clicks);
+        nf_print(src ? "SRC R" : "SRC L");
+    }
     else if (!strcmp(line, "dump")) test_dump();
     else if (!strcmp(line, "shot")) { char t[80]; scpy(t, "SHOT ", 80); scat(t, arg, 80); nf_print(t); waiting = 25; }
     else if (!strcmp(line, "wait")) waiting = atoi(arg);

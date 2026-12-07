@@ -388,6 +388,7 @@ void drag_files(Lister *l)
     if (!n) return;
     graf_mkstate(&mx, &my, &b, &k);
     if (!(b & 1)) return;
+    set_source(l == &listers[1]);          /* what's dragged is what gets copied */
     w = 14 * cw; h = (n > 3 ? 3 : n) * ch + 4;
     status_message(n == 1 ? "Dragging 1 item (Control moves)" : "Dragging the selection (Control moves)");
     graf_mouse(FLAT_HAND, 0);

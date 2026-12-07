@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- Only a click on a lister's SOURCE/DEST bar makes it SOURCE, as in
+  Directory Opus. You can browse and select in the DEST lister without
+  swapping sides. Dragging files out of a lister, or opening a file in it,
+  still makes it SOURCE, because those act on that lister's files.
+
 ## 0.6 (2026-12-05)
 
 Everything since 0.3, in one release.

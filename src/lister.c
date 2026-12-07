@@ -291,6 +291,7 @@ void lister_open(Lister *l, int row, int other)
         redraw_status();
         return;
     }
+    set_source(l == &listers[1]);   /* opening a file acts from its folder */
     run_builtin_or_program(full, RUN_NORMAL, l, row);
 }
 
