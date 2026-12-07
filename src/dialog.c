@@ -231,6 +231,16 @@ static void pdraw_all(int obj, int depth)
 
 /* Messages that arrive while Files is busy: redraw and move windows, ignore the
    rest (menus, closing, AV requests) until the operation is over. */
+/* Puts back every menu title still highlighted: ones chosen while busy, in case
+   their MN_SELECTED never arrived (or a menu command started this operation). */
+static void menu_titles_normal(void)
+{
+    int o;
+    if (!menu_tree) return;
+    for (o = menu_tree[2].ob_head; o != 2 && o >= 0; o = menu_tree[o].ob_next)
+        if (menu_tree[o].ob_state & OS_SELECTED) menu_tnormal(menu_tree, o, 1);
+}
+
 static void progress_message(short *msg)
 {
     GRECT r;
@@ -259,6 +269,9 @@ static void progress_message(short *msg)
         break;
     case WM_TOPPED:            /* keep the progress window in front */
         if (pwin >= 0) wind_set(pwin, WF_TOP, 0, 0, 0, 0);
+        break;
+    case MN_SELECTED:          /* XaAES/MagiC still drop menus: put the title back, skip the item */
+        menu_tnormal(menu_tree, msg[3], 1);
         break;
     }
 }
@@ -348,6 +361,7 @@ void progress_end(void)
         wind_delete(pwin);
         pwin = -1;
     } else form_dial(FMD_FINISH, 0, 0, 0, 0, px, py, pw, ph);
+    menu_titles_normal();
 }
 
 /* ---- the Find dialog ---- */

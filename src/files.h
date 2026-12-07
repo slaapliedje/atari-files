@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define VERSION "0.6.1"
+#define VERSION "0.6.2"
 #define MAXPATH 256
 #define MAXNAME 128
 
@@ -89,6 +89,7 @@ int  intersect(const GRECT *a, GRECT *b);  /* b becomes the overlap; 0 if none *
 void handle_message(short *msg);
 extern int quit_requested;
 void status_message(const char *text);
+extern OBJECT *menu_tree;
 void set_source(int index);
 
 /* ---- button bank ------------------------------------------------------- */

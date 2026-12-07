@@ -1,5 +1,12 @@
 # Changes
 
+## 0.6.2 (2026-12-07)
+
+- Menu titles no longer stay highlighted after a copy or move. Under XaAES
+  and MagiC the menus still open while Files is busy; a choice made then
+  left its title highlighted and the menus stopped working. Files now puts
+  the title back (the choice itself is skipped while busy).
+
 ## 0.6.1 (2026-12-07)
 
 - Only a click on a lister's SOURCE/DEST bar makes it SOURCE, as in

@@ -1,4 +1,4 @@
-# MagxDesk's APPLICAT.DAT (run with --put tests/fixtures/APPLICAT.DAT=GEMSYS\GEMDESK\APPLICAT.DAT)
+# MagxDesk's APPLICAT.DAT, made by tests/tools/mkapplicat.py (run with --put tests/fixtures/APPLICAT.DAT=GEMSYS\GEMDESK\APPLICAT.DAT)
 go C:\PICS
 echo -- MagiC: *.MOD -> C:\BIN\NEOVIEW.PRG
 open SONG.MOD

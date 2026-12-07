@@ -1,0 +1,8 @@
+# Menu choices made during a copy (XaAES and MagiC drop menus while Files is
+# busy) must not leave their titles highlighted.
+ui real
+busy 30 menu
+menutitles
+shot menubusy
+wait 30
+quit

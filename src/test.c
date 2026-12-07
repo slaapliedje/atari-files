@@ -82,6 +82,16 @@ static void dump_lister(int i)
 }
 
 void test_click(short x, short y, int button, int clicks);
+
+/* What the AES does when an item under title t is chosen: the title stays
+   highlighted until the program puts it back. */
+static void menu_pick(int t)
+{
+    short m[8];
+    menu_tnormal(menu_tree, t, 0);
+    m[0] = MN_SELECTED; m[1] = apid; m[2] = 0; m[3] = t; m[4] = 0; m[5] = m[6] = m[7] = 0;
+    appl_write(apid, 16, m);
+}
 void test_dump(void) { dump_lister(0); dump_lister(1); }
 
 static int hexval(const char *s) { int v = 0; while (*s) { char c = *s++; v = v * 16 + (c <= '9' ? c - '0' : (c | 32) - 'a' + 10); if (*s == ' ') break; } return v; }
@@ -160,6 +170,7 @@ int test_step(void)
         wind_get(h, WF_CURRXYWH, &x, &y, &w, &hh);
         progress_begin("Copying...");
         for (i = 0; i < n; i++) {
+            if (strstr(arg, "menu") && (i == 5 || i == 15)) menu_pick(i == 5 ? 3 : 4);   /* chosen while busy */
             if (i % 100 == 99) { scpy(t, "SHOT busy", 80); fmt_long(num, i / 100 + 1); scat(t, num, 80); nf_print(t); evnt_timer(2500); }
             progress_update(i & 8 ? "big_file.bmp" : "another.tga", i, n);
             evnt_timer(60);
@@ -212,6 +223,14 @@ int test_step(void)
         else { x = l->list_r.g_x + l->list_r.g_w / 2; y = l->list_r.g_y + (w ? atoi(w + 5) : 0) * ch + ch / 2; }
         test_click(x, y, button, clicks);
         nf_print(src ? "SRC R" : "SRC L");
+    }
+    else if (!strcmp(line, "menupick")) menu_pick(atoi(arg));
+    else if (!strcmp(line, "menutitles")) {   /* how many titles are left highlighted */
+        char t[40], num[12];
+        int o, n = 0;
+        for (o = menu_tree[2].ob_head; o != 2 && o >= 0; o = menu_tree[o].ob_next)
+            if (menu_tree[o].ob_state & OS_SELECTED) { n++; scpy(t, "TITLE ON ", 40); fmt_long(num, o); scat(t, num, 40); nf_print(t); }
+        scpy(t, "TITLES SELECTED ", 40); fmt_long(num, n); scat(t, num, 40); nf_print(t);
     }
     else if (!strcmp(line, "dump")) test_dump();
     else if (!strcmp(line, "shot")) { char t[80]; scpy(t, "SHOT ", 80); scat(t, arg, 80); nf_print(t); waiting = 25; }

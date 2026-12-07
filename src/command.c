@@ -2,7 +2,6 @@
 #include "files.h"
 
 extern int quit_requested;
-extern OBJECT *menu_tree;
 void window_open(void);
 void window_close(void);
 

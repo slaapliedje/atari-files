@@ -1,22 +1,36 @@
 #!/usr/bin/env python3
-"""Makes tests/fixtures/APPLICAT.DAT from MagiC's own (open source) APPLICAT.DAT:
-the *.DOC document type is renamed *.MOD and assigned to the first program,
-whose path becomes C:\\BIN\\NEOVIEW.PRG (appended to the file). Everything else (icons) stays valid
-for MagxDesk.   usage: mkapplicat.py MAGIC/APPLICAT.DAT OUT"""
+"""Writes a small MagxDesk APPLICAT.DAT for tests/v03magic.scr.
+
+Layout (as Files reads it, see magic_lookup in src/desk.c): 'AnKr', a version,
+then big-endian (count, offset) pairs for the program table (18-byte entries:
+name offset, path offset or -1, ...) and the document type table (12-byte
+entries: mask offset, program index, ...). Strings are NUL-terminated.
+"""
 import struct, sys
-d = bytearray(open(sys.argv[1], 'rb').read())
-magic, ver, nap, pap, nda, pda = struct.unpack('>4s5l', d[:24])
-assert magic == b'AnKr'
-s = lambda o: d[o:d.index(0, o)].decode('latin1')
-apps = [struct.unpack('>llhll', d[pap + i * 18:pap + i * 18 + 18]) for i in range(nap)]
-target = 0
-path_off = len(d)
-d += b'C:\\BIN\\NEOVIEW.PRG\0\0'
-d[pap + 4:pap + 8] = struct.pack('>l', path_off)
-for i in range(nda):
-    o = pda + i * 12
-    name, ap, icon = struct.unpack('>lll', d[o:o + 12])
-    if s(name) == '*.DOC':
-        d[name:name + 5] = b'*.MOD'
-        d[o + 4:o + 8] = struct.pack('>l', target)
-open(sys.argv[2], 'wb').write(d)
+
+PROGRAMS = [                      # (name, path or None for "known by name only")
+    ('NEOVIEW', r'C:\BIN\NEOVIEW.PRG'),
+    ('MGIF', r'D:\MMEDIA\GRAPHICS\MGIF_5.PRG'),   # not on the test disk: falls back to zView
+    ('POINTS', None),
+]
+TYPES = [('*.MOD', 0), ('*.TGA', 1), ('*.PNT', 2)]
+
+def build():
+    header = 48
+    pap = header
+    pda = pap + 18 * len(PROGRAMS)
+    strings = bytearray()
+    base = pda + 12 * len(TYPES)
+    def s(text):
+        off = base + len(strings)
+        strings.extend(text.encode('latin-1') + b'\0')
+        return off
+    progs = b''.join(struct.pack('>ii10x', s(n), s(p) if p else -1) for n, p in PROGRAMS)
+    types = b''.join(struct.pack('>ii4x', s(m), i) for m, i in TYPES)
+    head = b'AnKr' + struct.pack('>I', 2) + struct.pack('>IIII', len(PROGRAMS), pap, len(TYPES), pda)
+    head += bytes(header - len(head))
+    return head + progs + types + bytes(strings)
+
+if __name__ == '__main__':
+    out = sys.argv[1] if len(sys.argv) > 1 else 'APPLICAT.DAT'
+    open(out, 'wb').write(build())
