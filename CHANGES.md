@@ -6,6 +6,7 @@
   and MagiC the menus still open while Files is busy; a choice made then
   left its title highlighted and the menus stopped working. Files now puts
   the title back (the choice itself is skipped while busy).
+- Files is now under the GNU GPL, version 3 or later (LICENSE.TXT).
 
 ## 0.6.1 (2026-12-07)
 

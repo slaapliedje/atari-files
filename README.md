@@ -2,8 +2,8 @@
 
 A Directory Opus style file manager for the Atari ST, STE, TT, Falcon and
 compatibles, with a proper **Find**. It's the Atari side of
-[Files](https://github.com/) for the Mac: same SOURCE/DEST listers, button
-bank, placeholder commands, filetypes and TOML config.
+Files for the Mac: same SOURCE/DEST listers, button bank, placeholder
+commands, filetypes and TOML config, and the two are kept in step.
 
 - Runs on plain **TOS** (1.04 and later, EmuTOS) in medium or high resolution,
   and uses long filenames, `Dxreaddir` and parallel launching under
@@ -213,3 +213,14 @@ the open-source 6.3 (localise it first with `LANG/LOCALISE.SH EN`).
 The tests run Hatari with no window, drive the program from a script and
 check its state through NatFeats. `shot NAME` saves a screenshot to
 `tests/out/shots`.
+
+## License
+
+Copyright (C) 2026 slaapliedje
+
+Files is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. It comes with ABSOLUTELY NO WARRANTY. See LICENSE (LICENSE.TXT in
+the release zip) for the full text. The source is at
+https://github.com/slaapliedje/atari-files.

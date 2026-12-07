@@ -37,6 +37,7 @@ dist: build/FILES.PRG
 	cp build/FILES.PRG build/dist/FILES/
 	sed 's/$$/\r/' README.md > build/dist/FILES/README.TXT
 	sed 's/$$/\r/' CHANGES.md > build/dist/FILES/CHANGES.TXT
+	sed 's/$$/\r/' LICENSE > build/dist/FILES/LICENSE.TXT
 	cd build/dist && zip -qrX ../FILES-$(VER).ZIP FILES
 	@ls -l build/FILES-$(VER).ZIP | awk '{print $$NF ": " $$5 " bytes"}'
 
