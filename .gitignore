@@ -2,3 +2,4 @@ build/
 *.o
 tests/out/
 tests/home/
+.DS_Store
