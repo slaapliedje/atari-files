@@ -2,7 +2,7 @@
 
 A Directory Opus style file manager for the Atari ST, STE, TT, Falcon and
 compatibles, with a proper **Find**. It's the Atari side of
-Files for the Mac: same SOURCE/DEST listers, button bank, placeholder
+[Files for the Mac](https://github.com/slaapliedje/files-mac): same SOURCE/DEST listers, button bank, placeholder
 commands, filetypes and TOML config, and the two are kept in step.
 
 - Runs on plain **TOS** (1.04 and later, EmuTOS) in medium or high resolution,
